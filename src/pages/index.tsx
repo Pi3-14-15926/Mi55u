@@ -3,10 +3,11 @@ import Link from 'next/link'
 import { motion } from 'framer-motion'
 import MainLayout from '@/layouts/MainLayout'
 import WaveDivider from '@/components/WaveDivider'
-import { Config, Photo, getTimeSince, fetchData, formatDate } from '@/lib/data'
+import { Config, Photo, getTimeSince, formatDate, loadFullConfig } from '@/lib/data'
 import { defaultConfig } from '@/lib/defaultConfig'
 import { asset } from '@/lib/paths'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
+import { loadData } from '@/lib/storage'
 
 export default function HomePage() {
   const [config, setConfig] = useState<Config | null>(null)
@@ -15,9 +16,14 @@ export default function HomePage() {
   const [loveDays, setLoveDays] = useState(0)
 
   useEffect(() => {
-    fetchData<Config>('/data/config.json').then(setConfig)
-    fetchData<Photo[]>('/data/photos.json').then((data) => {
-      const list = data || []
+    loadFullConfig().then(setConfig)
+    
+    // 分别加载男主和女主的照片
+    Promise.all([
+      loadData<Photo[]>('photos.json', 'nan'),
+      loadData<Photo[]>('photos.json', 'nv')
+    ]).then(([maleData, femaleData]) => {
+      const list = [...(maleData || []), ...(femaleData || [])]
       setPhotos(list)
       preloadImages(list.map((p) => p.url))
     })

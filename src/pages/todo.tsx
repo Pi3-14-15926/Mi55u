@@ -4,23 +4,30 @@ import toast from 'react-hot-toast'
 import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
 import { TodoItem, fetchData } from '@/lib/data'
-import { isLoggedIn } from '@/lib/auth'
+import { isLoggedIn, getCurrentRole } from '@/lib/auth'
 import { loadData, saveData } from '@/lib/storage'
 import LoginModal from '@/components/LoginModal'
 import ConfirmModal from '@/components/admin/ConfirmModal'
 
 export default function TodoPage() {
-  const [todos, setTodos] = useState<TodoItem[]>([])
+  const [maleTodos, setMaleTodos] = useState<TodoItem[]>([])
+  const [femaleTodos, setFemaleTodos] = useState<TodoItem[]>([])
   const [loading, setLoading] = useState(true)
   const [showLogin, setShowLogin] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
+  const [deleteRole, setDeleteRole] = useState<'male' | 'female'>('male')
 
   useEffect(() => {
-    fetchData<TodoItem[]>('/data/todos.json').then((data) => {
-      setTodos(data || [])
+    // 分别加载男主和女主的清单
+    Promise.all([
+      loadData<TodoItem[]>('todos.json', 'nan'),
+      loadData<TodoItem[]>('todos.json', 'nv')
+    ]).then(([maleData, femaleData]) => {
+      setMaleTodos(maleData || [])
+      setFemaleTodos(femaleData || [])
       setLoading(false)
     })
   }, [])
@@ -28,9 +35,14 @@ export default function TodoPage() {
   const handleAddClick = () => {
     if (isLoggedIn()) {
       if (!newTitle.trim()) return
-      const newId = todos.length > 0 ? Math.max(...todos.map((t) => t.id)) + 1 : 1
+      const currentRole = getCurrentRole()
+      const todos = currentRole === 'male' ? maleTodos : femaleTodos
+      const setTodos = currentRole === 'male' ? setMaleTodos : setFemaleTodos
+      
+      const allTodos = [...maleTodos, ...femaleTodos]
+      const newId = allTodos.length > 0 ? Math.max(...allTodos.map((t) => t.id)) + 1 : 1
       const updated = [...todos, { id: newId, title: newTitle.trim(), done: false }]
-      saveData('todos.json', updated)
+      saveData('todos.json', updated, currentRole === 'male' ? 'nan' : 'nv')
       setTodos(updated)
       setNewTitle('')
       toast.success('已添加')
@@ -39,19 +51,24 @@ export default function TodoPage() {
     }
   }
 
-  const handleToggle = (id: number) => {
+  const handleToggle = (id: number, role: 'male' | 'female') => {
     if (!isLoggedIn()) {
       setShowLogin(true)
       return
     }
+    
+    const todos = role === 'male' ? maleTodos : femaleTodos
+    const setTodos = role === 'male' ? setMaleTodos : setFemaleTodos
+    
     const updated = todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t))
-    saveData('todos.json', updated)
+    saveData('todos.json', updated, role === 'male' ? 'nan' : 'nv')
     setTodos(updated)
   }
 
-  const handleDeleteClick = (id: number) => {
+  const handleDeleteClick = (id: number, role: 'male' | 'female') => {
     if (isLoggedIn()) {
       setDeleteId(id)
+      setDeleteRole(role)
     } else {
       setShowLogin(true)
     }
@@ -59,14 +76,18 @@ export default function TodoPage() {
 
   const confirmDelete = () => {
     if (deleteId === null) return
+    
+    const todos = deleteRole === 'male' ? maleTodos : femaleTodos
+    const setTodos = deleteRole === 'male' ? setMaleTodos : setFemaleTodos
+    
     const updated = todos.filter((t) => t.id !== deleteId)
-    saveData('todos.json', updated)
+    saveData('todos.json', updated, deleteRole === 'male' ? 'nan' : 'nv')
     setTodos(updated)
     setDeleteId(null)
     toast.success('已删除')
   }
 
-  const startEdit = (todo: TodoItem) => {
+  const startEdit = (todo: TodoItem, role: 'male' | 'female') => {
     if (isLoggedIn()) {
       setEditingId(todo.id)
       setEditTitle(todo.title)
@@ -75,10 +96,14 @@ export default function TodoPage() {
     }
   }
 
-  const handleEditSave = (id: number) => {
+  const handleEditSave = (id: number, role: 'male' | 'female') => {
     if (!editTitle.trim()) return
+    
+    const todos = role === 'male' ? maleTodos : femaleTodos
+    const setTodos = role === 'male' ? setMaleTodos : setFemaleTodos
+    
     const updated = todos.map((t) => (t.id === id ? { ...t, title: editTitle.trim() } : t))
-    saveData('todos.json', updated)
+    saveData('todos.json', updated, role === 'male' ? 'nan' : 'nv')
     setTodos(updated)
     setEditingId(null)
     toast.success('已更新')
@@ -88,8 +113,14 @@ export default function TodoPage() {
     setShowLogin(false)
   }
 
-  const doneCount = todos.filter((t) => t.done).length
-  const progress = todos.length > 0 ? Math.round((doneCount / todos.length) * 100) : 0
+  // 合并所有清单
+  const allTodos = [
+    ...maleTodos.map(t => ({ ...t, role: 'male' as const })),
+    ...femaleTodos.map(t => ({ ...t, role: 'female' as const }))
+  ]
+  
+  const doneCount = allTodos.filter((t) => t.done).length
+  const progress = allTodos.length > 0 ? Math.round((doneCount / allTodos.length) * 100) : 0
 
   if (loading) {
     return (
@@ -131,11 +162,11 @@ export default function TodoPage() {
           </div>
         </div>
 
-        {todos.length > 0 && (
+        {allTodos.length > 0 && (
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="card mb-6">
             <div className="flex items-center justify-between mb-3">
               <span className="text-sm" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333', fontWeight: 700 }}>
-                进度 {doneCount}/{todos.length}
+                进度 {doneCount}/{allTodos.length}
               </span>
               <span className="text-sm font-bold gradient-text">{progress}%</span>
             </div>
@@ -151,7 +182,7 @@ export default function TodoPage() {
           </motion.div>
         )}
 
-        {todos.length === 0 ? (
+        {allTodos.length === 0 ? (
           <div className="card text-center py-16">
             <div className="text-5xl mb-4">📋</div>
             <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>还没有清单，点击上方按钮添加吧～</p>
@@ -159,14 +190,14 @@ export default function TodoPage() {
         ) : (
           <div className="space-y-3">
             <AnimatePresence mode="popLayout">
-              {[...todos]
+              {[...allTodos]
                 .sort((a, b) => {
                   if (a.done === b.done) return a.id - b.id
                   return a.done ? 1 : -1
                 })
                 .map((todo) => (
                   <motion.div
-                    key={todo.id}
+                    key={`${todo.role}-${todo.id}`}
                     layout
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -175,11 +206,12 @@ export default function TodoPage() {
                     style={{ padding: '1.2rem 1.5rem' }}
                   >
                     <div
-                      className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all"
+                      className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all cursor-pointer"
                       style={{
                         background: todo.done ? '#4caf50' : 'transparent',
                         border: todo.done ? '2px solid #4caf50' : '2px solid #d0cece',
                       }}
+                      onClick={() => handleToggle(todo.id, todo.role)}
                     >
                       {todo.done && (
                         <motion.svg
@@ -202,7 +234,7 @@ export default function TodoPage() {
                         onChange={(e) => setEditTitle(e.target.value)}
                         className="input-field flex-1 text-base"
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleEditSave(todo.id)
+                          if (e.key === 'Enter') handleEditSave(todo.id, todo.role)
                           if (e.key === 'Escape') setEditingId(null)
                         }}
                         autoFocus
@@ -215,7 +247,7 @@ export default function TodoPage() {
                           textDecoration: todo.done ? 'line-through' : 'none',
                           color: todo.done ? '#d0cece' : '#555',
                         }}
-                        onClick={() => startEdit(todo)}
+                        onClick={() => startEdit(todo, todo.role)}
                       >
                         {todo.title}
                       </span>
@@ -226,7 +258,7 @@ export default function TodoPage() {
                         {editingId === todo.id ? (
                           <>
                             <button
-                              onClick={() => handleEditSave(todo.id)}
+                              onClick={() => handleEditSave(todo.id, todo.role)}
                               className="px-2 py-1 text-xs rounded tag"
                             >
                               保存
@@ -242,13 +274,13 @@ export default function TodoPage() {
                         ) : (
                           <>
                             <button
-                              onClick={() => startEdit(todo)}
+                              onClick={() => startEdit(todo, todo.role)}
                               className="px-2 py-1 text-xs rounded-full tag hover:bg-love-100 transition-colors"
                             >
                               编辑
                             </button>
                             <button
-                              onClick={() => handleDeleteClick(todo.id)}
+                              onClick={() => handleDeleteClick(todo.id, todo.role)}
                               className="px-2 py-1 text-xs rounded-full"
                               style={{ background: '#fff0f0', color: '#fa5c7c' }}
                             >

@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import fs from 'fs'
 import path from 'path'
 
-const UPLOAD_DIR = path.join(process.cwd(), 'public', 'uploads')
+const PUBLIC_DIR = path.join(process.cwd(), 'public')
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' })
@@ -11,12 +11,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const { url } = req.body
     if (!url || typeof url !== 'string') return res.status(400).json({ error: 'missing url' })
 
-    if (!url.startsWith('/uploads/')) return res.status(400).json({ error: 'not a local file' })
+    let filePath: string | null = null
 
-    const filename = path.basename(url)
-    const filePath = path.join(UPLOAD_DIR, filename)
+    // 支持新路径 /data/nan/picture/ 或 /data/nv/picture/
+    if (url.includes('/data/nan/picture/') || url.includes('/data/nv/picture/')) {
+      const relativePath = url.startsWith('/') ? url.slice(1) : url
+      filePath = path.join(PUBLIC_DIR, relativePath)
+    }
+    // 兼容旧路径 /uploads/
+    else if (url.startsWith('/uploads/')) {
+      const filename = path.basename(url)
+      filePath = path.join(PUBLIC_DIR, 'uploads', filename)
+    }
 
-    if (filePath.startsWith(UPLOAD_DIR) && fs.existsSync(filePath)) {
+    if (filePath && filePath.startsWith(PUBLIC_DIR) && fs.existsSync(filePath)) {
       fs.unlinkSync(filePath)
     }
 

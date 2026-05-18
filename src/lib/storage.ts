@@ -2,36 +2,23 @@ import { isGitHubMode, readFile, writeFile, uploadFileAsBase64, deleteFile_, get
 import { asset } from './paths'
 import { GITHUB_REPO } from './repo'
 import { convertToWebP } from './image'
-import { getCurrentRole } from './auth'
+import { getCurrentRole, getRoleDir, getPictureDir } from './auth'
 
 const _cb = () => '?t=' + Date.now()
 
 const PREFIX = 'love_'
 const API_BASE = '/api/data/'
 
-const STATIC_MAP: Record<string, string> = {
-  'photos.json': '/data/photos.json',
-  'diary.json': '/data/diary.json',
-  'todos.json': '/data/todos.json',
-  'config.json': '/data/config.json',
-}
-
-async function serverAvailable(): Promise<boolean> {
-  try {
-    const res = await fetch(API_BASE + 'config.json', { method: 'HEAD', signal: AbortSignal.timeout(1000) })
-    return res.ok
-  } catch {
-    return false
-  }
-}
-
-export async function loadData<T>(filename: string): Promise<T | null> {
+export async function loadData<T>(filename: string, roleDir?: string): Promise<T | null> {
+  const dir = roleDir || getRoleDir()
+  const fullPath = `${dir}/${filename}`
+  
   // 1. Try local API (dev/production server mode)
   try {
-    const res = await fetch(API_BASE + filename + _cb(), { signal: AbortSignal.timeout(2000) })
+    const res = await fetch(API_BASE + fullPath + _cb(), { signal: AbortSignal.timeout(2000) })
     if (res.ok) {
       const data = await res.json()
-      try { if (data !== null) localStorage.setItem(PREFIX + filename, JSON.stringify(data)) } catch {}
+      try { if (data !== null) localStorage.setItem(PREFIX + fullPath, JSON.stringify(data)) } catch {}
       return data as T
     }
   } catch {}
@@ -39,10 +26,10 @@ export async function loadData<T>(filename: string): Promise<T | null> {
   // 2. GitHub API mode
   if (isGitHubMode()) {
     try {
-      const result = await readFile('server-data/' + filename)
+      const result = await readFile('public/data/' + fullPath)
       if (result) {
         const data = JSON.parse(result.content) as T
-        try { localStorage.setItem(PREFIX + filename, JSON.stringify(data)) } catch {}
+        try { localStorage.setItem(PREFIX + fullPath, JSON.stringify(data)) } catch {}
         return data
       }
     } catch {}
@@ -52,61 +39,70 @@ export async function loadData<T>(filename: string): Promise<T | null> {
   if (GITHUB_REPO) {
     try {
       const [owner, repoName] = GITHUB_REPO.split('/')
-      const url = `https://raw.githubusercontent.com/${owner}/${repoName}/main/server-data/${filename}${_cb()}`
+      const url = `https://raw.githubusercontent.com/${owner}/${repoName}/main/public/data/${fullPath}${_cb()}`
       const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
       if (res.ok) {
         const data = await res.json() as T
-        try { localStorage.setItem(PREFIX + filename, JSON.stringify(data)) } catch {}
+        try { localStorage.setItem(PREFIX + fullPath, JSON.stringify(data)) } catch {}
         return data
       }
     } catch {}
   }
 
   // 4. Fallback: static JSON files（带缓存破坏）
-  const staticPath = STATIC_MAP[filename]
-  if (staticPath) {
-    try {
-      const res = await fetch(asset(staticPath) + _cb())
-      if (!res.ok) return null
+  try {
+    const res = await fetch(asset(`/data/${fullPath}`) + _cb())
+    if (res.ok) {
       const data = await res.json() as T
-      try { localStorage.setItem(PREFIX + filename, JSON.stringify(data)) } catch {}
+      try { localStorage.setItem(PREFIX + fullPath, JSON.stringify(data)) } catch {}
       return data
-    } catch {}
-  }
+    }
+  } catch {}
 
   // 5. Fallback: localStorage（最后手段，避免旧缓存挡住网络请求）
-  const cached = localStorage.getItem(PREFIX + filename)
+  const cached = localStorage.getItem(PREFIX + fullPath)
   if (cached) {
     try {
       return JSON.parse(cached) as T
     } catch {
-      localStorage.removeItem(PREFIX + filename)
+      localStorage.removeItem(PREFIX + fullPath)
     }
   }
 
   return null
 }
 
-export async function saveData<T>(filename: string, data: T): Promise<void> {
+export async function loadSharedData<T>(filename: string): Promise<T | null> {
+  return loadData<T>(filename, 'shared')
+}
+
+export async function saveData<T>(filename: string, data: T, roleDir?: string): Promise<void> {
+  const dir = roleDir || getRoleDir()
+  const fullPath = `${dir}/${filename}`
+  
   try {
-    localStorage.setItem(PREFIX + filename, JSON.stringify(data, null, 2))
+    localStorage.setItem(PREFIX + fullPath, JSON.stringify(data, null, 2))
   } catch {}
 
   const json = JSON.stringify(data)
 
   if (isGitHubMode()) {
     try {
-      await writeFile('server-data/' + filename, json, `更新 ${filename}`)
+      await writeFile('public/data/' + fullPath, json, `更新 ${fullPath}`)
     } catch (e) {
       console.warn('GitHub 保存失败:', e)
     }
   } else {
-    fetch(API_BASE + filename, {
+    fetch(API_BASE + fullPath, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: json,
     }).catch(() => {})
   }
+}
+
+export async function saveSharedData<T>(filename: string, data: T): Promise<void> {
+  return saveData<T>(filename, data, 'shared')
 }
 
 export async function uploadFile(file: File): Promise<string> {
@@ -118,17 +114,16 @@ export async function uploadFile(file: File): Promise<string> {
     reader.readAsDataURL(webp)
   })
 
-  const role = getCurrentRole()
-  const uploadDir = role === 'male' ? 'uploads/nan' : 'uploads/nv'
+  const pictureDir = getPictureDir()
 
   if (isGitHubMode()) {
-    return uploadFileAsBase64(webp.name, dataUrl, uploadDir)
+    return uploadFileAsBase64(webp.name, dataUrl, `data/${pictureDir}`)
   }
 
   const res = await fetch(asset('/api/upload/'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filename: file.name, data: dataUrl, uploadDir }),
+    body: JSON.stringify({ filename: file.name, data: dataUrl, uploadDir: `data/${pictureDir}` }),
     signal: AbortSignal.timeout(10000),
   })
   if (!res.ok) throw new Error('上传失败')
@@ -149,8 +144,8 @@ export async function deleteUploadedFile(url: string): Promise<void> {
     return
   }
 
-  if (url.startsWith('/uploads/') || url.startsWith('/nan/') || url.startsWith('/nv/')) {
-    fetch(asset('/api/delete-file/'), {
+  if (url.includes('/data/nan/picture/') || url.includes('/data/nv/picture/') || url.startsWith('/uploads/')) {
+    fetch('/api/delete-file', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url }),

@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
-import { Photo, Config, fetchData, formatDate } from '@/lib/data'
+import { Photo, Config, fetchData, formatDate, loadFullConfig } from '@/lib/data'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
 import { isLoggedIn, getCurrentRole } from '@/lib/auth'
 import { loadData, saveData, uploadFile, deleteUploadedFile } from '@/lib/storage'
@@ -12,7 +12,8 @@ import LoginModal from '@/components/LoginModal'
 import ConfirmModal from '@/components/admin/ConfirmModal'
 
 export default function AlbumPage() {
-  const [photos, setPhotos] = useState<Photo[]>([])
+  const [malePhotos, setMalePhotos] = useState<Photo[]>([])
+  const [femalePhotos, setFemalePhotos] = useState<Photo[]>([])
   const [selected, setSelected] = useState<Photo | null>(null)
   const [loading, setLoading] = useState(true)
   const [showLogin, setShowLogin] = useState(false)
@@ -21,6 +22,7 @@ export default function AlbumPage() {
   const [uploadFiles, setUploadFiles] = useState<{ file: File; date: string; text: string }[]>([])
   const [uploading, setUploading] = useState(false)
   const [showWall, setShowWall] = useState<string | null>(null)
+  const [wallRole, setWallRole] = useState<'male' | 'female'>('male')
   const [config, setConfig] = useState<Config>(defaultConfig as Config)
   const [deleteMode, setDeleteMode] = useState(false)
   const [presetDate, setPresetDate] = useState<string>('')
@@ -28,13 +30,20 @@ export default function AlbumPage() {
   const [editDescription, setEditDescription] = useState('')
 
   useEffect(() => {
-    fetchData<Config>('/data/config.json').then((cfg) => {
-      if (cfg) setConfig(cfg)
+    loadFullConfig().then((cfg) => {
+      setConfig(cfg)
     })
-    fetchData<Photo[]>('/data/photos.json').then((data) => {
-      const list = data || []
-      setPhotos(list)
-      preloadImages(list.map((p) => p.url))
+    
+    // 分别加载男主和女主的照片
+    Promise.all([
+      loadData<Photo[]>('photos.json', 'nan'),
+      loadData<Photo[]>('photos.json', 'nv')
+    ]).then(([maleData, femaleData]) => {
+      const maleList = maleData || []
+      const femaleList = femaleData || []
+      setMalePhotos(maleList)
+      setFemalePhotos(femaleList)
+      preloadImages([...maleList, ...femaleList].map((p) => p.url))
       setLoading(false)
     })
   }, [])
@@ -77,16 +86,18 @@ export default function AlbumPage() {
 
   const handleSaveDescription = () => {
     if (!editingGrid) return
-    const lastDashIndex = editingGrid.lastIndexOf('-')
-    const date = editingGrid.substring(0, lastDashIndex)
-    const role = editingGrid.substring(lastDashIndex + 1)
+    const [role, date] = editingGrid.split('-')
+    const photos = role === 'male' ? malePhotos : femalePhotos
+    const setPhotos = role === 'male' ? setMalePhotos : setFemalePhotos
+    
     const updated = photos.map(photo => {
-      if (photo.date === date && (photo.role === role || (!photo.role && role === 'male'))) {
+      if (photo.date === date) {
         return { ...photo, text: editDescription }
       }
       return photo
     })
-    saveData('photos.json', updated)
+    
+    saveData('photos.json', updated, role === 'male' ? 'nan' : 'nv')
     setPhotos(updated)
     setEditingGrid(null)
     setEditDescription('')
@@ -100,17 +111,30 @@ export default function AlbumPage() {
 
   const confirmDelete = async () => {
     if (deleteId === null) return
-    const photoToDelete = photos.find(p => p.id === deleteId)
+    
+    // 查找照片在哪个角色的数据中
+    const malePhoto = malePhotos.find(p => p.id === deleteId)
+    const femalePhoto = femalePhotos.find(p => p.id === deleteId)
+    const photoToDelete = malePhoto || femalePhoto
+    
     if (photoToDelete) {
       try {
         await deleteUploadedFile(photoToDelete.url)
       } catch (e) {
         console.warn('删除文件失败:', e)
       }
+      
+      if (malePhoto) {
+        const updated = malePhotos.filter(p => p.id !== deleteId)
+        saveData('photos.json', updated, 'nan')
+        setMalePhotos(updated)
+      } else {
+        const updated = femalePhotos.filter(p => p.id !== deleteId)
+        saveData('photos.json', updated, 'nv')
+        setFemalePhotos(updated)
+      }
     }
-    const updated = photos.filter(p => p.id !== deleteId)
-    saveData('photos.json', updated)
-    setPhotos(updated)
+    
     setDeleteId(null)
     toast.success('照片已删除')
   }
@@ -147,10 +171,13 @@ export default function AlbumPage() {
     if (uploadFiles.length === 0) return
     setUploading(true)
     try {
-      const existing = await loadData<Photo[]>('photos.json') || []
-      let nextId = existing.length > 0 ? Math.max(...existing.map(p => p.id)) + 1 : 1
-      const uploaded: Photo[] = []
       const currentRole = getCurrentRole()
+      const existing = currentRole === 'male' ? malePhotos : femalePhotos
+      const setPhotos = currentRole === 'male' ? setMalePhotos : setFemalePhotos
+      let nextId = [...malePhotos, ...femalePhotos].length > 0 
+        ? Math.max(...[...malePhotos, ...femalePhotos].map(p => p.id)) + 1 
+        : 1
+      const uploaded: Photo[] = []
 
       for (const item of uploadFiles) {
         try {
@@ -171,7 +198,7 @@ export default function AlbumPage() {
 
       if (uploaded.length > 0) {
         const updated = [...existing, ...uploaded]
-        saveData('photos.json', updated)
+        saveData('photos.json', updated, currentRole === 'male' ? 'nan' : 'nv')
         setPhotos(updated)
         toast.success(`成功添加 ${uploaded.length} 张照片`)
       }
@@ -182,13 +209,40 @@ export default function AlbumPage() {
     }
   }
 
-  const grouped = photos.reduce<Record<string, Photo[]>>((acc, photo) => {
-    if (!acc[photo.date]) acc[photo.date] = []
-    acc[photo.date].push(photo)
-    return acc
-  }, {})
+  // 按日期分组
+  const groupByDate = (photos: Photo[]) => {
+    return photos.reduce<Record<string, Photo[]>>((acc, photo) => {
+      if (!acc[photo.date]) acc[photo.date] = []
+      acc[photo.date].push(photo)
+      return acc
+    }, {})
+  }
 
-  const sortedDates = Object.keys(grouped).sort((a, b) => b.localeCompare(a))
+  const maleGrouped = groupByDate(malePhotos)
+  const femaleGrouped = groupByDate(femalePhotos)
+  const allDates = Array.from(new Set([...Object.keys(maleGrouped), ...Object.keys(femaleGrouped)])).sort((a, b) => b.localeCompare(a))
+
+  // 构建四宫格数据
+  const allGrids: { date: string; role: 'male' | 'female'; photos: Photo[]; description: string }[] = []
+  allDates.forEach((date) => {
+    if (maleGrouped[date]?.length > 0) {
+      allGrids.push({ date, role: 'male', photos: maleGrouped[date], description: maleGrouped[date][0]?.text || '' })
+    }
+    if (femaleGrouped[date]?.length > 0) {
+      allGrids.push({ date, role: 'female', photos: femaleGrouped[date], description: femaleGrouped[date][0]?.text || '' })
+    }
+  })
+
+  // 每两个一组分行
+  const rows: typeof allGrids[] = []
+  for (let i = 0; i < allGrids.length; i += 2) {
+    rows.push(allGrids.slice(i, i + 2))
+  }
+
+  // 获取某个日期的所有照片（用于照片墙）
+  const getWallPhotos = (date: string, role: 'male' | 'female') => {
+    return role === 'male' ? (maleGrouped[date] || []) : (femaleGrouped[date] || [])
+  }
 
   if (loading) {
     return (
@@ -213,180 +267,169 @@ export default function AlbumPage() {
           </button>
         </div>
 
-        {photos.length === 0 ? (
+        {allGrids.length === 0 ? (
           <div className="card text-center py-16">
             <div className="text-5xl mb-4">🖼️</div>
             <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>还没有照片，点击上方按钮添加吧～</p>
           </div>
         ) : (
-          (() => {
-            // 把所有四宫格打平成一个数组
-            const allGrids: { date: string; role: 'male' | 'female'; photos: Photo[]; description: string }[] = []
-            sortedDates.forEach((date) => {
-              const datePhotos = grouped[date]
-              const malePhotos = datePhotos.filter(p => p.role === 'male' || !p.role)
-              const femalePhotos = datePhotos.filter(p => p.role === 'female')
-              if (malePhotos.length > 0) allGrids.push({ date, role: 'male', photos: malePhotos, description: malePhotos[0]?.text || '' })
-              if (femalePhotos.length > 0) allGrids.push({ date, role: 'female', photos: femalePhotos, description: femalePhotos[0]?.text || '' })
-            })
-            
-            // 每两个一组分行
-            const rows: typeof allGrids[] = []
-            for (let i = 0; i < allGrids.length; i += 2) {
-              rows.push(allGrids.slice(i, i + 2))
-            }
-            
-            return rows.map((row, rowIndex) => (
-              <motion.div key={rowIndex} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
-                <div className="flex flex-col md:flex-row gap-8 md:gap-40 md:justify-between">
-                  {row.map((grid) => (
-                    <div key={`${grid.date}-${grid.role}`} className="w-full md:flex-1" style={{ maxWidth: '400px' }}>
-                      <div className="flex items-center gap-2 mb-2">
-                        <img 
-                          src={grid.role === 'male' ? (config.avatarUrlMale || '') : (config.avatarUrlFemale || '')} 
-                          alt="" 
-                          className="w-8 h-8 rounded-full object-cover border-2 border-white shadow-md"
+          rows.map((row, rowIndex) => (
+            <motion.div key={rowIndex} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
+              <div className="flex flex-col md:flex-row gap-8 md:gap-40 md:justify-between">
+                {row.map((grid) => (
+                  <div key={`${grid.role}-${grid.date}`} className="w-full md:flex-1" style={{ maxWidth: '400px' }}>
+                    <div className="flex items-center gap-2 mb-2">
+                      <img 
+                        src={grid.role === 'male' ? (config.avatarUrlMale || '') : (config.avatarUrlFemale || '')} 
+                        alt="" 
+                        className="w-8 h-8 rounded-full object-cover border-2 border-white shadow-md"
+                      />
+                      <span className="font-bold text-sm" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>
+                        {grid.role === 'male' ? config.maleName : config.femaleName}
+                      </span>
+                      <span className="text-xs text-love-400">{formatDate(grid.date)}</span>
+                      <span className="text-xs text-love-400">{grid.photos.length}张</span>
+                      {isLoggedIn() && (
+                        <>
+                          <button
+                            onClick={() => handleAddToDate(grid.date)}
+                            className="px-2 py-0.5 rounded-full text-xs transition-colors"
+                            style={{ 
+                              background: '#e3f2fd',
+                              color: '#1976d2',
+                              border: '1px solid #90caf9'
+                            }}
+                          >
+                            增加
+                          </button>
+                          <button
+                            onClick={() => setDeleteMode(!deleteMode)}
+                            className="px-2 py-0.5 rounded-full text-xs transition-colors"
+                            style={{ 
+                              background: deleteMode ? '#e8f5e9' : '#f5f5f5',
+                              color: deleteMode ? '#4caf50' : '#959595',
+                              border: deleteMode ? '1px solid #a5d6a7' : '1px solid #e0e0e0'
+                            }}
+                          >
+                            {deleteMode ? '删除完成' : '删除'}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    {editingGrid === `${grid.role}-${grid.date}` ? (
+                      <div className="mb-3">
+                        <input
+                          type="text"
+                          value={editDescription}
+                          onChange={(e) => setEditDescription(e.target.value)}
+                          placeholder="输入描述..."
+                          className="input-field text-sm mb-2"
+                          autoFocus
                         />
-                        <span className="font-bold text-sm" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>
-                          {grid.role === 'male' ? config.maleName : config.femaleName}
-                        </span>
-                        <span className="text-xs text-love-400">{formatDate(grid.date)}</span>
-                        <span className="text-xs text-love-400">{grid.photos.length}张</span>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={handleSaveDescription}
+                            className="px-2 py-1 rounded text-xs"
+                            style={{ background: '#4caf50', color: '#fff' }}
+                          >
+                            保存
+                          </button>
+                          <button
+                            onClick={handleCancelEdit}
+                            className="px-2 py-1 rounded text-xs"
+                            style={{ background: '#f5f5f5', color: '#666' }}
+                          >
+                            取消
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 mb-3">
+                        <p className="text-sm text-left font-medium flex-1" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>
+                          {grid.description || '记录美好瞬间'}
+                        </p>
                         {isLoggedIn() && (
-                          <>
-                            <button
-                              onClick={() => handleAddToDate(grid.date)}
-                              className="px-2 py-0.5 rounded-full text-xs transition-colors"
-                              style={{ 
-                                background: '#e3f2fd',
-                                color: '#1976d2',
-                                border: '1px solid #90caf9'
-                              }}
-                            >
-                              增加
-                            </button>
-                            <button
-                              onClick={() => setDeleteMode(!deleteMode)}
-                              className="px-2 py-0.5 rounded-full text-xs transition-colors"
-                              style={{ 
-                                background: deleteMode ? '#e8f5e9' : '#f5f5f5',
-                                color: deleteMode ? '#4caf50' : '#959595',
-                                border: deleteMode ? '1px solid #a5d6a7' : '1px solid #e0e0e0'
-                              }}
-                            >
-                              {deleteMode ? '删除完成' : '删除'}
-                            </button>
-                          </>
+                          <button
+                            onClick={() => handleEditDescription(`${grid.role}-${grid.date}`, grid.description)}
+                            className="px-2 py-0.5 rounded-full text-xs transition-colors"
+                            style={{ 
+                              background: '#f5f5f5',
+                              color: '#666',
+                              border: '1px solid #e0e0e0'
+                            }}
+                          >
+                            编辑
+                          </button>
                         )}
                       </div>
-                      {editingGrid === `${grid.date}-${grid.role}` ? (
-                        <div className="mb-3">
-                          <input
-                            type="text"
-                            value={editDescription}
-                            onChange={(e) => setEditDescription(e.target.value)}
-                            placeholder="输入描述..."
-                            className="input-field text-sm mb-2"
-                            autoFocus
-                          />
-                          <div className="flex gap-2">
-                            <button
-                              onClick={handleSaveDescription}
-                              className="px-2 py-1 rounded text-xs"
-                              style={{ background: '#4caf50', color: '#fff' }}
-                            >
-                              保存
-                            </button>
-                            <button
-                              onClick={handleCancelEdit}
-                              className="px-2 py-1 rounded text-xs"
-                              style={{ background: '#f5f5f5', color: '#666' }}
-                            >
-                              取消
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2 mb-3">
-                          <p className="text-sm text-left font-medium flex-1" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>
-                            {grid.description || '记录美好瞬间'}
-                          </p>
-                          {isLoggedIn() && (
-                            <button
-                              onClick={() => handleEditDescription(`${grid.date}-${grid.role}`, grid.description)}
-                              className="px-2 py-0.5 rounded-full text-xs transition-colors"
-                              style={{ 
-                                background: '#f5f5f5',
-                                color: '#666',
-                                border: '1px solid #e0e0e0'
-                              }}
-                            >
-                              编辑
-                            </button>
-                          )}
-                        </div>
-                      )}
-                      <div className="grid grid-cols-2 gap-2">
-                        {grid.photos.slice(0, 4).map((photo, i) => {
-                          const isLast = i === 3 && grid.photos.length > 4
-                          const shouldExpand = grid.photos.length < 4 && i === 0
-                          
-                          return (
-                            <motion.div
-                              key={photo.id}
-                              initial={{ opacity: 0, scale: 0.9 }}
-                              animate={{ opacity: 1, scale: 1 }}
-                              transition={{ delay: i * 0.05 }}
-                              className={`relative overflow-hidden rounded-xl cursor-pointer ${shouldExpand ? 'row-span-2 col-span-2' : ''} ${grid.photos.length === 3 && i === 0 ? 'row-span-2' : ''}`}
-                              style={{ aspectRatio: shouldExpand || (grid.photos.length === 3 && i === 0) ? undefined : '1' }}
-                              onClick={() => isLast ? setShowWall(grid.date) : setSelected(photo)}
-                            >
-                              {photo.type === 'image' ? (
-                                <img 
-                                  src={toCdnUrl(photo.url)} 
-                                  alt={photo.text} 
-                                  className={`w-full h-full object-cover transition-transform duration-500 hover:scale-105 ${isLast ? 'blur-sm' : ''}`} 
-                                />
-                              ) : (
-                                <div className="w-full h-full bg-love-100 flex items-center justify-center relative">
-                                  <video src={toCdnUrl(photo.url)} className={`w-full h-full object-cover ${isLast ? 'blur-sm' : ''}`} muted />
-                                  {!isLast && (
-                                    <div className="absolute inset-0 flex items-center justify-center">
-                                      <div className="w-10 h-10 rounded-full bg-white/80 flex items-center justify-center">
-                                        <span className="text-love-500 text-lg ml-0.5">▶</span>
-                                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-2">
+                      {grid.photos.slice(0, 4).map((photo, i) => {
+                        const isLast = i === 3 && grid.photos.length > 4
+                        const shouldExpand = grid.photos.length < 4 && i === 0
+                        
+                        return (
+                          <motion.div
+                            key={photo.id}
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ delay: i * 0.05 }}
+                            className={`relative overflow-hidden rounded-xl cursor-pointer ${shouldExpand ? 'row-span-2 col-span-2' : ''} ${grid.photos.length === 3 && i === 0 ? 'row-span-2' : ''}`}
+                            style={{ aspectRatio: shouldExpand || (grid.photos.length === 3 && i === 0) ? undefined : '1' }}
+                            onClick={() => {
+                              if (isLast) {
+                                setShowWall(grid.date)
+                                setWallRole(grid.role)
+                              } else {
+                                setSelected(photo)
+                              }
+                            }}
+                          >
+                            {photo.type === 'image' ? (
+                              <img 
+                                src={toCdnUrl(photo.url)} 
+                                alt={photo.text} 
+                                className={`w-full h-full object-cover transition-transform duration-500 hover:scale-105 ${isLast ? 'blur-sm' : ''}`} 
+                              />
+                            ) : (
+                              <div className="w-full h-full bg-love-100 flex items-center justify-center relative">
+                                <video src={toCdnUrl(photo.url)} className={`w-full h-full object-cover ${isLast ? 'blur-sm' : ''}`} muted />
+                                {!isLast && (
+                                  <div className="absolute inset-0 flex items-center justify-center">
+                                    <div className="w-10 h-10 rounded-full bg-white/80 flex items-center justify-center">
+                                      <span className="text-love-500 text-lg ml-0.5">▶</span>
                                     </div>
-                                  )}
-                                </div>
-                              )}
-                              
-                              {isLast && (
-                                <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                                  <span className="text-white text-2xl font-bold">+{grid.photos.length - 4}</span>
-                                </div>
-                              )}
-                              
-                              {deleteMode && !isLast && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    handleDeleteClick(photo.id)
-                                  }}
-                                  className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/40 text-white text-xs flex items-center justify-center hover:bg-red-500"
-                                >
-                                  ✕
-                                </button>
-                              )}
-                            </motion.div>
-                          )
-                        })}
-                      </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                            
+                            {isLast && (
+                              <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                                <span className="text-white text-2xl font-bold">+{grid.photos.length - 4}</span>
+                              </div>
+                            )}
+                            
+                            {deleteMode && !isLast && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleDeleteClick(photo.id)
+                                }}
+                                className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/40 text-white text-xs flex items-center justify-center hover:bg-red-500"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </motion.div>
+                        )
+                      })}
                     </div>
-                  ))}
-                </div>
-              </motion.div>
-            ))
-          })()
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          ))
         )}
       </div>
 
@@ -545,7 +588,7 @@ export default function AlbumPage() {
                         {formatDate(showWall)}
                       </h2>
                       <p className="text-gray-500 text-sm mt-1">
-                        共 {grouped[showWall]?.length || 0} 张照片
+                        共 {getWallPhotos(showWall, wallRole).length} 张照片
                       </p>
                     </div>
                     {isLoggedIn() && (
@@ -571,7 +614,7 @@ export default function AlbumPage() {
                 </div>
                 
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {grouped[showWall]?.map((photo, i) => (
+                  {getWallPhotos(showWall, wallRole).map((photo, i) => (
                     <motion.div
                       key={photo.id}
                       initial={{ opacity: 0, y: 20 }}

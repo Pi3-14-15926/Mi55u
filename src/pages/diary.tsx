@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm'
 import toast from 'react-hot-toast'
 import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
-import { DiaryEntry, Config, fetchData, formatDate } from '@/lib/data'
+import { DiaryEntry, Config, fetchData, formatDate, loadFullConfig } from '@/lib/data'
 import { isLoggedIn, getCurrentRole } from '@/lib/auth'
 import { loadData, saveData } from '@/lib/storage'
 import { defaultConfig } from '@/lib/defaultConfig'
@@ -13,7 +13,8 @@ import LoginModal from '@/components/LoginModal'
 import ConfirmModal from '@/components/admin/ConfirmModal'
 
 export default function DiaryPage() {
-  const [entries, setEntries] = useState<DiaryEntry[]>([])
+  const [maleEntries, setMaleEntries] = useState<DiaryEntry[]>([])
+  const [femaleEntries, setFemaleEntries] = useState<DiaryEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [showLogin, setShowLogin] = useState(false)
   const [showEditor, setShowEditor] = useState(false)
@@ -27,11 +28,17 @@ export default function DiaryPage() {
   const [config, setConfig] = useState<Config>(defaultConfig as Config)
 
   useEffect(() => {
-    fetchData<Config>('/data/config.json').then((cfg) => {
-      if (cfg) setConfig(cfg)
+    loadFullConfig().then((cfg) => {
+      setConfig(cfg)
     })
-    fetchData<DiaryEntry[]>('/data/diary.json').then((data) => {
-      setEntries(data || [])
+    
+    // 分别加载男主和女主的日记
+    Promise.all([
+      loadData<DiaryEntry[]>('diary.json', 'nan'),
+      loadData<DiaryEntry[]>('diary.json', 'nv')
+    ]).then(([maleData, femaleData]) => {
+      setMaleEntries(maleData || [])
+      setFemaleEntries(femaleData || [])
       setLoading(false)
     })
   }, [])
@@ -87,14 +94,18 @@ export default function DiaryPage() {
     setSaving(true)
     try {
       const currentRole = getCurrentRole()
+      const entries = currentRole === 'male' ? maleEntries : femaleEntries
+      const setEntries = currentRole === 'male' ? setMaleEntries : setFemaleEntries
+      
       let updated: DiaryEntry[]
       if (editing) {
         updated = entries.map((e) => e.id === editing.id ? { ...e, title: title.trim(), content: content.trim(), date, role: currentRole } : e)
       } else {
-        const newId = entries.length > 0 ? Math.max(...entries.map((e) => e.id)) + 1 : 1
+        const allEntries = [...maleEntries, ...femaleEntries]
+        const newId = allEntries.length > 0 ? Math.max(...allEntries.map((e) => e.id)) + 1 : 1
         updated = [...entries, { id: newId, date, title: title.trim(), content: content.trim(), role: currentRole }]
       }
-      saveData('diary.json', updated)
+      saveData('diary.json', updated, currentRole === 'male' ? 'nan' : 'nv')
       setEntries(updated)
       toast.success(editing ? '日记已更新' : '日记已添加')
       resetEditor()
@@ -104,9 +115,21 @@ export default function DiaryPage() {
 
   const confirmDelete = () => {
     if (deleteId === null) return
-    const updated = entries.filter((e) => e.id !== deleteId)
-    saveData('diary.json', updated)
-    setEntries(updated)
+    
+    // 查找日记在哪个角色的数据中
+    const maleEntry = maleEntries.find(e => e.id === deleteId)
+    const femaleEntry = femaleEntries.find(e => e.id === deleteId)
+    
+    if (maleEntry) {
+      const updated = maleEntries.filter((e) => e.id !== deleteId)
+      saveData('diary.json', updated, 'nan')
+      setMaleEntries(updated)
+    } else if (femaleEntry) {
+      const updated = femaleEntries.filter((e) => e.id !== deleteId)
+      saveData('diary.json', updated, 'nv')
+      setFemaleEntries(updated)
+    }
+    
     setDeleteId(null)
     toast.success('已删除')
   }
@@ -121,7 +144,9 @@ export default function DiaryPage() {
     )
   }
 
-  const sorted = [...entries].sort((a, b) => b.id - a.id)
+  // 合并并排序所有日记
+  const allEntries = [...maleEntries.map(e => ({ ...e, role: 'male' as const })), ...femaleEntries.map(e => ({ ...e, role: 'female' as const }))]
+  const sorted = allEntries.sort((a, b) => b.id - a.id)
 
   return (
     <MainLayout>
@@ -147,7 +172,7 @@ export default function DiaryPage() {
               const isFemale = entry.role === 'female'
               return (
                 <motion.div
-                  key={entry.id}
+                  key={`${entry.role}-${entry.id}`}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.1 }}

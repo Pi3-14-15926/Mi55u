@@ -4,7 +4,7 @@ const path = require('path');
 
 const PORT = 3000;
 const ROOT = __dirname;
-const DATA_DIR = path.join(ROOT, 'server-data');
+const DATA_DIR = path.join(ROOT, 'public', 'data');
 const OUT_DIR = path.join(ROOT, 'out');
 
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -19,6 +19,7 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
 };
 
 function readBody(req) {
@@ -45,37 +46,30 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(data));
   }
 
-  // API: GET /api/data/:filename — load data
+  // API: GET /api/data/:path — load data (支持子目录)
   if (method === 'GET' && url.startsWith('/api/data/')) {
-    const filename = url.slice('/api/data/'.length);
-    if (!filename) return json({ error: 'missing filename' }, 400);
-    const filePath = path.join(DATA_DIR, filename);
+    const dataPath = url.slice('/api/data/'.length).split('?')[0];
+    if (!dataPath) return json({ error: 'missing path' }, 400);
+    const filePath = path.join(DATA_DIR, dataPath);
     try {
       if (fs.existsSync(filePath)) {
         const data = fs.readFileSync(filePath, 'utf8');
         return json(JSON.parse(data));
-      }
-      // fallback to public/data/
-      const publicPath = path.join(ROOT, 'public', 'data', filename);
-      if (fs.existsSync(publicPath)) {
-        const data = fs.readFileSync(publicPath, 'utf8');
-        // seed to server-data for editing
-        const parsed = JSON.parse(data);
-        fs.writeFileSync(filePath, JSON.stringify(parsed, null, 2), 'utf8');
-        return json(parsed);
       }
       json(null);
     } catch (e) { json({ error: e.message }, 500); }
     return;
   }
 
-  // API: POST /api/data/:filename — save data
+  // API: POST /api/data/:path — save data (支持子目录)
   if (method === 'POST' && url.startsWith('/api/data/')) {
-    const filename = url.slice('/api/data/'.length);
-    if (!filename) return json({ error: 'missing filename' }, 400);
+    const dataPath = url.slice('/api/data/'.length).split('?')[0];
+    if (!dataPath) return json({ error: 'missing path' }, 400);
     try {
       const body = await readBody(req);
-      const filePath = path.join(DATA_DIR, filename);
+      const filePath = path.join(DATA_DIR, dataPath);
+      const dir = path.dirname(filePath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(filePath, body, 'utf8');
       json({ success: true });
     } catch (e) { json({ error: e.message }, 500); }
@@ -85,12 +79,29 @@ const server = http.createServer(async (req, res) => {
   // API: POST /api/admin/bake-config — 将当前配置写入默认前端源码
   if (method === 'POST' && url === '/api/admin/bake-config') {
     try {
-      const configPath = path.join(DATA_DIR, 'config.json');
+      const configPath = path.join(DATA_DIR, 'shared', 'site.json');
       if (!fs.existsSync(configPath)) {
-        return json({ error: 'config.json not found in server-data' }, 404);
+        return json({ error: 'shared/site.json not found' }, 404);
       }
       const raw = fs.readFileSync(configPath, 'utf8');
       const config = JSON.parse(raw);
+
+      // 读取男主和女主的 profile
+      const maleProfilePath = path.join(DATA_DIR, 'nan', 'profile.json');
+      const femaleProfilePath = path.join(DATA_DIR, 'nv', 'profile.json');
+      let maleProfile = {};
+      let femaleProfile = {};
+      try { maleProfile = JSON.parse(fs.readFileSync(maleProfilePath, 'utf8')); } catch {}
+      try { femaleProfile = JSON.parse(fs.readFileSync(femaleProfilePath, 'utf8')); } catch {}
+
+      // 合并配置
+      const mergedConfig = {
+        ...config,
+        maleName: maleProfile.name || '',
+        femaleName: femaleProfile.name || '',
+        avatarUrlMale: maleProfile.avatar || '',
+        avatarUrlFemale: femaleProfile.avatar || '',
+      };
 
       // 生成 TypeScript 源码
       function quote(v) {
@@ -106,7 +117,7 @@ const server = http.createServer(async (req, res) => {
       ];
 
       const entries = fields.map(f => {
-        const val = config[f];
+        const val = mergedConfig[f];
         if (val === undefined || val === null) return '';
         return `  ${f}: ${quote(val)},`;
       }).filter(Boolean).join('\n');
@@ -129,8 +140,8 @@ ${entries}
     return;
   }
 
-  // API: POST /api/upload — upload file (save to public/uploads/)
-  if (method === 'POST' && url === '/api/upload') {
+  // API: POST /api/upload — upload file
+  if (method === 'POST' && (url === '/api/upload' || url === '/api/upload/')) {
     try {
       const body = JSON.parse(await readBody(req));
       const { filename, data, uploadDir } = body;
@@ -138,7 +149,7 @@ ${entries}
       const ext = path.extname(filename);
       const base = path.basename(filename, ext).replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]/g, '_');
       const safeName = Date.now() + '-' + base + ext;
-      const uploadPath = uploadDir || 'uploads';
+      const uploadPath = uploadDir || 'data/uploads';
       const uploadDirPath = path.join(ROOT, 'public', uploadPath);
       if (!fs.existsSync(uploadDirPath)) fs.mkdirSync(uploadDirPath, { recursive: true });
       const match = data.match(/^data:([^;]+);base64,(.+)$/);
@@ -157,21 +168,16 @@ ${entries}
       const { url: fileUrl } = body;
       if (!fileUrl) return json({ error: 'invalid url' }, 400);
       
-      let filename, uploadsDir;
-      if (fileUrl.startsWith('/uploads/')) {
-        filename = path.basename(fileUrl);
-        uploadsDir = path.join(ROOT, 'public', 'uploads');
-      } else if (fileUrl.startsWith('/nan/')) {
-        filename = path.basename(fileUrl);
-        uploadsDir = path.join(ROOT, 'public', 'nan');
-      } else if (fileUrl.startsWith('/nv/')) {
-        filename = path.basename(fileUrl);
-        uploadsDir = path.join(ROOT, 'public', 'nv');
+      // 解析文件路径
+      let filePath;
+      if (fileUrl.startsWith('/data/nan/picture/') || fileUrl.startsWith('/data/nv/picture/')) {
+        filePath = path.join(ROOT, 'public', fileUrl);
+      } else if (fileUrl.startsWith('/uploads/')) {
+        filePath = path.join(ROOT, 'public', 'uploads', path.basename(fileUrl));
       } else {
         return json({ error: 'invalid url' }, 400);
       }
       
-      const filePath = path.join(uploadsDir, filename);
       if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
       json({ success: true });
     } catch (e) { json({ error: e.message }, 500); }

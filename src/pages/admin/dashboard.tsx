@@ -5,7 +5,8 @@ import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import AdminLayout from '@/components/admin/AdminLayout'
 import { isLoggedIn, logout } from '@/lib/auth'
-import { fetchData } from '@/lib/data'
+import { loadFullConfig } from '@/lib/data'
+import { loadData } from '@/lib/storage'
 import { defaultConfig } from '@/lib/defaultConfig'
 import { asset } from '@/lib/paths'
 import { toCdnUrl } from '@/lib/cdn'
@@ -22,14 +23,27 @@ export default function AdminDashboard() {
   }, [router])
 
   const loadStats = async () => {
-    const cfg = await fetchData<Config>('/data/config.json')
+    // 加载完整配置（包括 profile）
+    const cfg = await loadFullConfig()
     setConfig(cfg)
-    fetchData<Photo[]>('/data/photos.json').then((d) => setStats((s) => ({ ...s, photos: d?.length || 0 })))
-    fetchData<DiaryEntry[]>('/data/diary.json').then((d) => setStats((s) => ({ ...s, diary: d?.length || 0 })))
-    fetchData<TodoItem[]>('/data/todos.json').then((d) => {
-      const items = d || []
-      setStats((s) => ({ ...s, todos: items.length, done: items.filter((t) => t.done).length }))
-    })
+    
+    // 分别加载男主和女主的数据
+    const [malePhotos, femalePhotos, maleDiary, femaleDiary, maleTodos, femaleTodos] = await Promise.all([
+      loadData<Photo[]>('photos.json', 'nan'),
+      loadData<Photo[]>('photos.json', 'nv'),
+      loadData<DiaryEntry[]>('diary.json', 'nan'),
+      loadData<DiaryEntry[]>('diary.json', 'nv'),
+      loadData<TodoItem[]>('todos.json', 'nan'),
+      loadData<TodoItem[]>('todos.json', 'nv'),
+    ])
+    
+    const totalPhotos = (malePhotos?.length || 0) + (femalePhotos?.length || 0)
+    const totalDiary = (maleDiary?.length || 0) + (femaleDiary?.length || 0)
+    const allTodos = [...(maleTodos || []), ...(femaleTodos || [])]
+    const totalTodos = allTodos.length
+    const totalDone = allTodos.filter((t) => t.done).length
+    
+    setStats({ photos: totalPhotos, diary: totalDiary, todos: totalTodos, done: totalDone })
   }
 
   const handleLogout = () => {

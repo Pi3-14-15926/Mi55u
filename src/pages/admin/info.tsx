@@ -4,11 +4,17 @@ import Link from 'next/link'
 import toast from 'react-hot-toast'
 import AdminLayout from '@/components/admin/AdminLayout'
 import { isLoggedIn } from '@/lib/auth'
-import { saveData } from '@/lib/storage'
-import { fetchData } from '@/lib/data'
+import { saveData, loadData } from '@/lib/storage'
+import { loadFullConfig } from '@/lib/data'
 import { defaultConfig } from '@/lib/defaultConfig'
 import { toCdnUrl } from '@/lib/cdn'
 import type { Config } from '@/lib/data'
+
+interface Profile {
+  name: string
+  avatar: string
+  bio: string
+}
 
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -41,16 +47,14 @@ export default function AdminInfo() {
 
   useEffect(() => {
     if (!isLoggedIn()) { router.replace('/admin'); return }
-    fetchData<Config>('/data/config.json').then((cfg) => {
-      if (cfg) {
-        setConfig(cfg)
-        setForm({
-          ...cfg,
-          showMeetCount: cfg.showMeetCount !== false,
-          showLoveCount: cfg.showLoveCount !== false,
-          homepageBg: cfg.homepageBg || '',
-        })
-      }
+    loadFullConfig().then((cfg) => {
+      setConfig(cfg)
+      setForm({
+        ...cfg,
+        showMeetCount: cfg.showMeetCount !== false,
+        showLoveCount: cfg.showLoveCount !== false,
+        homepageBg: cfg.homepageBg || '',
+      })
     })
   }, [router])
 
@@ -61,7 +65,39 @@ export default function AdminInfo() {
     if (!form.meetDate || !form.loveDate) {
       toast.error('请填写日期'); return
     }
-    saveData('config.json', form)
+    
+    // 保存网站配置到 shared/site.json
+    const siteData = {
+      siteTitle: form.siteTitle || '',
+      siteName: form.siteName || '',
+      siteDescription: form.siteDescription || '',
+      footerText: form.footerText || '',
+      copyrightText: form.copyrightText || '',
+      siteIcon: form.siteIcon || '',
+      homepageBg: form.homepageBg || '',
+      meetDate: form.meetDate || '',
+      loveDate: form.loveDate || '',
+      showMeetCount: form.showMeetCount !== false,
+      showLoveCount: form.showLoveCount !== false,
+    }
+    saveData('site.json', siteData, 'shared')
+    
+    // 保存男主信息到 nan/profile.json
+    const maleProfile: Profile = {
+      name: form.maleName || '',
+      avatar: form.avatarUrlMale || '',
+      bio: '',
+    }
+    saveData('profile.json', maleProfile, 'nan')
+    
+    // 保存女主信息到 nv/profile.json
+    const femaleProfile: Profile = {
+      name: form.femaleName || '',
+      avatar: form.avatarUrlFemale || '',
+      bio: '',
+    }
+    saveData('profile.json', femaleProfile, 'nv')
+    
     setConfig(form)
     toast.success('信息已保存')
   }

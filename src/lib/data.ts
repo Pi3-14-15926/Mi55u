@@ -1,5 +1,6 @@
 import { asset } from './paths'
 import { GITHUB_REPO } from './repo'
+import { loadData } from './storage'
 
 const _cb = () => '?t=' + Date.now()
 
@@ -21,6 +22,56 @@ export interface Config {
   copyrightText?: string
   cdnUrl?: string
   cdnEnabled?: boolean
+}
+
+interface Profile {
+  name: string
+  avatar: string
+  bio: string
+}
+
+export async function loadFullConfig(): Promise<Config> {
+  const { defaultConfig } = await import('./defaultConfig')
+  const defaultCfg: Config = {
+    maleName: '',
+    femaleName: '',
+    meetDate: '',
+    loveDate: '',
+  }
+  
+  try {
+    const [site, maleProfile, femaleProfile] = await Promise.all([
+      loadData<Record<string, unknown>>('site.json', 'shared'),
+      loadData<Profile>('profile.json', 'nan'),
+      loadData<Profile>('profile.json', 'nv'),
+    ])
+    
+    const siteCfg = site as unknown as Config
+    
+    // 合并配置，空值时使用 defaultConfig 的值
+    const merged: Config = {
+      ...defaultCfg,
+      maleName: maleProfile?.name || siteCfg?.maleName || defaultConfig.maleName || '',
+      femaleName: femaleProfile?.name || siteCfg?.femaleName || defaultConfig.femaleName || '',
+      avatarUrlMale: maleProfile?.avatar || siteCfg?.avatarUrlMale || defaultConfig.avatarUrlMale || '',
+      avatarUrlFemale: femaleProfile?.avatar || siteCfg?.avatarUrlFemale || defaultConfig.avatarUrlFemale || '',
+      meetDate: siteCfg?.meetDate || defaultConfig.meetDate || '',
+      loveDate: siteCfg?.loveDate || defaultConfig.loveDate || '',
+      siteTitle: siteCfg?.siteTitle || defaultConfig.siteTitle || '',
+      siteName: siteCfg?.siteName || defaultConfig.siteName || '',
+      siteDescription: siteCfg?.siteDescription || defaultConfig.siteDescription || '',
+      footerText: siteCfg?.footerText || defaultConfig.footerText || '',
+      copyrightText: siteCfg?.copyrightText || defaultConfig.copyrightText || '',
+      siteIcon: siteCfg?.siteIcon || defaultConfig.siteIcon || '',
+      homepageBg: siteCfg?.homepageBg || defaultConfig.homepageBg || '',
+      showMeetCount: siteCfg?.showMeetCount !== false ? siteCfg?.showMeetCount : (defaultConfig.showMeetCount !== false),
+      showLoveCount: siteCfg?.showLoveCount !== false ? siteCfg?.showLoveCount : (defaultConfig.showLoveCount !== false),
+    }
+    
+    return merged
+  } catch {
+    return { ...defaultCfg, ...defaultConfig }
+  }
 }
 
 export interface Photo {

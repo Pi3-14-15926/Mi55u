@@ -115,3 +115,18 @@ export function saveCredentials(password: string, role: UserRole): void {
   localStorage.setItem(SAVED_PWD_KEY, password)
   localStorage.setItem(SAVED_ROLE_KEY, role)
 }
+
+export function getRoleDir(): string {
+  const role = getCurrentRole()
+  return role === 'male' ? 'nan' : 'nv'
+}
+
+export function getDataPath(filename: string): string {
+  return `${getRoleDir()}/${filename}`
+}
+
+export function getPictureDir(date?: string): string {
+  const d = date || new Date()
+  const dateStr = typeof d === 'string' ? d : `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`
+  return `${getRoleDir()}/picture/${dateStr}`
+}

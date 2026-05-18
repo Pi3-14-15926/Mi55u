@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import AdminLayout from '@/components/admin/AdminLayout'
 import ConfirmModal from '@/components/admin/ConfirmModal'
-import { isLoggedIn } from '@/lib/auth'
+import { isLoggedIn, getCurrentRole } from '@/lib/auth'
 import { loadData, saveData, deleteUploadedFile } from '@/lib/storage'
 import type { Photo } from '@/lib/data'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
@@ -23,8 +23,20 @@ function groupByDate(photos: Photo[]): Record<string, Record<string, Record<stri
 
 export default function AdminFiles() {
   const router = useRouter()
-  const [photos, setPhotos] = useState<Photo[]>([])
+  const [malePhotos, setMalePhotos] = useState<Photo[]>([])
+  const [femalePhotos, setFemalePhotos] = useState<Photo[]>([])
   const [deleteId, setDeleteId] = useState<number | null>(null)
+  
+  const photos = [...malePhotos, ...femalePhotos]
+  
+  const setPhotos = (updated: Photo[]) => {
+    const currentRole = getCurrentRole()
+    if (currentRole === 'male') {
+      setMalePhotos(updated)
+    } else {
+      setFemalePhotos(updated)
+    }
+  }
   const [batchDelete, setBatchDelete] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -33,24 +45,44 @@ export default function AdminFiles() {
 
   useEffect(() => {
     if (!isLoggedIn()) { router.replace('/admin'); return }
-    loadData<Photo[]>('photos.json').then((data) => {
-      const list = data || []
+    Promise.all([
+      loadData<Photo[]>('photos.json', 'nan'),
+      loadData<Photo[]>('photos.json', 'nv')
+    ]).then(([maleData, femaleData]) => {
+      const list = [...(maleData || []), ...(femaleData || [])]
       setPhotos(list)
       preloadImages(list.map((p) => p.url))
     })
   }, [router])
 
   const savePhotos = (updated: Photo[]) => {
-    saveData('photos.json', updated)
-    setPhotos(updated)
+    const currentRole = getCurrentRole()
+    const roleDir = currentRole === 'male' ? 'nan' : 'nv'
+    saveData('photos.json', updated, roleDir)
+    if (currentRole === 'male') {
+      setMalePhotos(updated)
+    } else {
+      setFemalePhotos(updated)
+    }
   }
 
   const confirmDelete = () => {
     if (deleteId === null) return
     const photo = photos.find((p) => p.id === deleteId)
     if (photo) deleteUploadedFile(photo.url)
-    const updated = photos.filter((p) => p.id !== deleteId)
-    savePhotos(updated)
+    
+    // 从对应角色的数据中删除
+    const malePhoto = malePhotos.find((p) => p.id === deleteId)
+    if (malePhoto) {
+      const updated = malePhotos.filter((p) => p.id !== deleteId)
+      saveData('photos.json', updated, 'nan')
+      setMalePhotos(updated)
+    } else {
+      const updated = femalePhotos.filter((p) => p.id !== deleteId)
+      saveData('photos.json', updated, 'nv')
+      setFemalePhotos(updated)
+    }
+    
     setDeleteId(null)
     toast.success('已删除')
   }
@@ -70,10 +102,23 @@ export default function AdminFiles() {
 
   const saveEdit = () => {
     if (editingId === null) return
-    const updated = photos.map((p) =>
-      p.id === editingId ? { ...p, date: editDate, text: editText } : p
-    )
-    savePhotos(updated)
+    
+    // 找到照片在哪个角色的数据中
+    const malePhoto = malePhotos.find((p) => p.id === editingId)
+    if (malePhoto) {
+      const updated = malePhotos.map((p) =>
+        p.id === editingId ? { ...p, date: editDate, text: editText } : p
+      )
+      saveData('photos.json', updated, 'nan')
+      setMalePhotos(updated)
+    } else {
+      const updated = femalePhotos.map((p) =>
+        p.id === editingId ? { ...p, date: editDate, text: editText } : p
+      )
+      saveData('photos.json', updated, 'nv')
+      setFemalePhotos(updated)
+    }
+    
     setEditingId(null)
     toast.success('已更新')
   }
@@ -97,8 +142,16 @@ export default function AdminFiles() {
   const confirmBatchDelete = () => {
     const deleted = photos.filter((p) => selectedIds.has(p.id))
     deleted.forEach((p) => deleteUploadedFile(p.url))
-    const updated = photos.filter((p) => !selectedIds.has(p.id))
-    savePhotos(updated)
+    
+    // 从男主和女主的数据中分别删除
+    const updatedMale = malePhotos.filter((p) => !selectedIds.has(p.id))
+    const updatedFemale = femalePhotos.filter((p) => !selectedIds.has(p.id))
+    
+    saveData('photos.json', updatedMale, 'nan')
+    saveData('photos.json', updatedFemale, 'nv')
+    setMalePhotos(updatedMale)
+    setFemalePhotos(updatedFemale)
+    
     setSelectedIds(new Set())
     setBatchDelete(false)
     toast.success(`已删除 ${selectedIds.size} 个文件`)
