@@ -21,6 +21,8 @@ export default function AdminDiary() {
   const [date, setDate] = useState('')
   const [preview, setPreview] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [batchDelete, setBatchDelete] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
 
   useEffect(() => {
     if (!isLoggedIn()) { router.replace('/admin'); return }
@@ -73,6 +75,31 @@ export default function AdminDiary() {
     toast.success('已删除')
   }
 
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      next.has(id) ? next.delete(id) : next.add(id)
+      return next
+    })
+  }
+
+  const selectAll = () => {
+    if (selectedIds.size === entries.length) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(entries.map((e) => e.id)))
+    }
+  }
+
+  const confirmBatchDelete = () => {
+    const updated = entries.filter((e) => !selectedIds.has(e.id))
+    saveData('diary.json', updated)
+    setEntries(updated)
+    setSelectedIds(new Set())
+    setBatchDelete(false)
+    toast.success(`已删除 ${selectedIds.size} 篇日记`)
+  }
+
   const sorted = [...entries].sort((a, b) => b.id - a.id)
 
   return (
@@ -116,23 +143,58 @@ export default function AdminDiary() {
         {sorted.length === 0 ? (
           <div className="card text-center py-12"><p style={{ color: '#959595', fontFamily: "'Noto Serif SC', serif" }}>还没有日记，写一篇吧～</p></div>
         ) : (
-          <div className="space-y-3">
-            {sorted.map((entry) => (
-              <motion.div key={entry.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="card" style={{ padding: '1.2rem 1.5rem' }}>
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <h3 className="font-bold" style={{ color: '#333', fontFamily: "'Noto Serif SC', serif" }}>{entry.title}</h3>
-                    <p className="text-xs mt-0.5" style={{ color: '#959595' }}>{entry.date}</p>
-                    <p className="text-sm mt-2 line-clamp-2" style={{ color: '#777' }}>{entry.content.replace(/[#*`]/g, '').slice(0, 100)}</p>
+          <>
+            <div className="card mb-4 flex items-center justify-between gap-2" style={{ padding: '0.6rem 1rem' }}>
+              <div className="flex items-center gap-2">
+                <button 
+                  onClick={selectAll} 
+                  className="text-sm px-3 py-1.5 rounded transition-colors"
+                  style={{ 
+                    background: selectedIds.size === entries.length && entries.length > 0 ? '#4caf50' : '#f5f5f5',
+                    color: selectedIds.size === entries.length && entries.length > 0 ? '#fff' : '#959595'
+                  }}
+                >
+                  {selectedIds.size === entries.length && entries.length > 0 ? '取消全选' : '全选'}
+                </button>
+              </div>
+              <div className="flex items-center gap-3">
+                {selectedIds.size > 0 && (
+                  <span className="text-sm" style={{ color: '#959595' }}>已选 {selectedIds.size} 篇</span>
+                )}
+                <button
+                  onClick={() => setBatchDelete(true)}
+                  disabled={selectedIds.size === 0}
+                  className="text-sm px-4 py-1.5 rounded disabled:opacity-40"
+                  style={{ background: selectedIds.size > 0 ? '#fff0f0' : '#f5f5f5', color: selectedIds.size > 0 ? '#fa5c7c' : '#ccc' }}
+                >
+                  批量删除
+                </button>
+              </div>
+            </div>
+            <div className="space-y-3">
+              {sorted.map((entry) => (
+                <motion.div key={entry.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="card" style={{ padding: '1.2rem 1.5rem' }}>
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(entry.id)}
+                      onChange={() => toggleSelect(entry.id)}
+                      className="mt-1 w-4 h-4 accent-[#2098ff] cursor-pointer flex-shrink-0"
+                    />
+                    <div className="flex-1">
+                      <h3 className="font-bold" style={{ color: '#333', fontFamily: "'Noto Serif SC', serif" }}>{entry.title}</h3>
+                      <p className="text-xs mt-0.5" style={{ color: '#959595' }}>{entry.date}</p>
+                      <p className="text-sm mt-2 line-clamp-2" style={{ color: '#777' }}>{entry.content.replace(/[#*`]/g, '').slice(0, 100)}</p>
+                    </div>
+                    <div className="flex gap-1 ml-3">
+                      <button onClick={() => openEdit(entry)} className="px-3 py-1 text-xs rounded-full tag hover:bg-love-100 transition-colors">编辑</button>
+                      <button onClick={() => handleDelete(entry.id)} className="px-3 py-1 text-xs rounded-full" style={{ background: '#fff0f0', color: '#fa5c7c' }}>删除</button>
+                    </div>
                   </div>
-                  <div className="flex gap-1 ml-3">
-                    <button onClick={() => openEdit(entry)} className="px-3 py-1 text-xs rounded-full tag hover:bg-love-100 transition-colors">编辑</button>
-                    <button onClick={() => handleDelete(entry.id)} className="px-3 py-1 text-xs rounded-full" style={{ background: '#fff0f0', color: '#fa5c7c' }}>删除</button>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
-          </div>
+                </motion.div>
+              ))}
+            </div>
+          </>
         )}
       </motion.div>
 
@@ -143,6 +205,15 @@ export default function AdminDiary() {
         confirmText="删除"
         onConfirm={confirmDelete}
         onCancel={() => setDeleteId(null)}
+      />
+
+      <ConfirmModal
+        open={batchDelete}
+        title="批量删除"
+        message={`确定删除选中的 ${selectedIds.size} 篇日记吗？`}
+        confirmText="删除"
+        onConfirm={confirmBatchDelete}
+        onCancel={() => setBatchDelete(false)}
       />
     </AdminLayout>
   )

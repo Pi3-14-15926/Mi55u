@@ -15,6 +15,8 @@ export default function AdminTodos() {
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
+  const [batchDelete, setBatchDelete] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
 
   useEffect(() => {
     if (!isLoggedIn()) { router.replace('/admin'); return }
@@ -50,6 +52,31 @@ export default function AdminTodos() {
     toast.success('已删除')
   }
 
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      next.has(id) ? next.delete(id) : next.add(id)
+      return next
+    })
+  }
+
+  const selectAll = () => {
+    if (selectedIds.size === todos.length) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(todos.map((t) => t.id)))
+    }
+  }
+
+  const confirmBatchDelete = () => {
+    const updated = todos.filter((t) => !selectedIds.has(t.id))
+    saveData('todos.json', updated)
+    setTodos(updated)
+    setSelectedIds(new Set())
+    setBatchDelete(false)
+    toast.success(`已删除 ${selectedIds.size} 个目标`)
+  }
+
   const startEdit = (todo: TodoItem) => { setEditingId(todo.id); setEditTitle(todo.title) }
 
   const handleEditSave = (id: number) => {
@@ -82,9 +109,46 @@ export default function AdminTodos() {
         </div>
 
         <div className="space-y-2">
+          {todos.length > 0 && (
+            <div className="card mb-4 flex items-center justify-between gap-2" style={{ padding: '0.6rem 1rem' }}>
+              <div className="flex items-center gap-2">
+                <button 
+                  onClick={selectAll} 
+                  className="text-sm px-3 py-1.5 rounded transition-colors"
+                  style={{ 
+                    background: selectedIds.size === todos.length && todos.length > 0 ? '#4caf50' : '#f5f5f5',
+                    color: selectedIds.size === todos.length && todos.length > 0 ? '#fff' : '#959595'
+                  }}
+                >
+                  {selectedIds.size === todos.length && todos.length > 0 ? '取消全选' : '全选'}
+                </button>
+              </div>
+              <div className="flex items-center gap-3">
+                {selectedIds.size > 0 && (
+                  <span className="text-sm" style={{ color: '#959595' }}>已选 {selectedIds.size} 个</span>
+                )}
+                <button
+                  onClick={() => setBatchDelete(true)}
+                  disabled={selectedIds.size === 0}
+                  className="text-sm px-4 py-1.5 rounded disabled:opacity-40"
+                  style={{ background: selectedIds.size > 0 ? '#fff0f0' : '#f5f5f5', color: selectedIds.size > 0 ? '#fa5c7c' : '#ccc' }}
+                >
+                  批量删除
+                </button>
+              </div>
+            </div>
+          )}
+
           <AnimatePresence mode="popLayout">
             {sorted.map((todo) => (
               <motion.div key={todo.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="card" style={{ padding: '1rem 1.2rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <input
+                  type="checkbox"
+                  checked={selectedIds.has(todo.id)}
+                  onChange={() => toggleSelect(todo.id)}
+                  className="w-4 h-4 accent-[#2098ff] cursor-pointer flex-shrink-0"
+                />
+                
                 <button onClick={() => handleToggle(todo.id)} className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all" style={{
                   background: todo.done ? '#2098ff' : 'transparent',
                   border: todo.done ? '2px solid #2098ff' : '2px solid #d0cece',
@@ -132,6 +196,15 @@ export default function AdminTodos() {
         confirmText="删除"
         onConfirm={confirmDelete}
         onCancel={() => setDeleteId(null)}
+      />
+
+      <ConfirmModal
+        open={batchDelete}
+        title="批量删除"
+        message={`确定删除选中的 ${selectedIds.size} 个目标吗？`}
+        confirmText="删除"
+        onConfirm={confirmBatchDelete}
+        onCancel={() => setBatchDelete(false)}
       />
     </AdminLayout>
   )

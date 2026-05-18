@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import toast from 'react-hot-toast'
 import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
 import { Photo, fetchData, formatDate } from '@/lib/data'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
+import { isLoggedIn } from '@/lib/auth'
+import { loadData, saveData, uploadFile, deleteUploadedFile } from '@/lib/storage'
+import LoginModal from '@/components/LoginModal'
+import ConfirmModal from '@/components/admin/ConfirmModal'
 
 export default function AlbumPage() {
   const [photos, setPhotos] = useState<Photo[]>([])
   const [selected, setSelected] = useState<Photo | null>(null)
   const [loading, setLoading] = useState(true)
+  const [showLogin, setShowLogin] = useState(false)
+  const [deleteId, setDeleteId] = useState<number | null>(null)
+  const [showUpload, setShowUpload] = useState(false)
+  const [uploadFiles, setUploadFiles] = useState<{ file: File; date: string; text: string }[]>([])
+  const [uploading, setUploading] = useState(false)
 
   useEffect(() => {
     fetchData<Photo[]>('/data/photos.json').then((data) => {
@@ -18,6 +28,109 @@ export default function AlbumPage() {
       setLoading(false)
     })
   }, [])
+
+  const handleLogin = () => {
+    setShowLogin(false)
+    setShowUpload(true)
+  }
+
+  const handleAddClick = () => {
+    if (isLoggedIn()) {
+      setShowUpload(true)
+    } else {
+      setShowLogin(true)
+    }
+  }
+
+  const handleDeleteClick = (id: number) => {
+    if (isLoggedIn()) {
+      setDeleteId(id)
+    } else {
+      setShowLogin(true)
+    }
+  }
+
+  const confirmDelete = async () => {
+    if (deleteId === null) return
+    const photoToDelete = photos.find(p => p.id === deleteId)
+    if (photoToDelete) {
+      try {
+        await deleteUploadedFile(photoToDelete.url)
+      } catch (e) {
+        console.warn('删除文件失败:', e)
+      }
+    }
+    const updated = photos.filter(p => p.id !== deleteId)
+    saveData('photos.json', updated)
+    setPhotos(updated)
+    setDeleteId(null)
+    toast.success('照片已删除')
+  }
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files || [])
+    const defaultDate = new Date().toISOString().split('T')[0]
+    const newFiles = selected.map(file => ({
+      file,
+      date: defaultDate,
+      text: ''
+    }))
+    setUploadFiles(prev => [...prev, ...newFiles])
+    e.target.value = ''
+  }
+
+  const removeUploadFile = (index: number) => {
+    setUploadFiles(prev => {
+      const updated = [...prev]
+      updated.splice(index, 1)
+      return updated
+    })
+  }
+
+  const updateUploadFile = (index: number, data: Partial<{ date: string; text: string }>) => {
+    setUploadFiles(prev => {
+      const updated = [...prev]
+      updated[index] = { ...updated[index], ...data }
+      return updated
+    })
+  }
+
+  const handleUploadAll = async () => {
+    if (uploadFiles.length === 0) return
+    setUploading(true)
+    try {
+      const existing = await loadData<Photo[]>('photos.json') || []
+      let nextId = existing.length > 0 ? Math.max(...existing.map(p => p.id)) + 1 : 1
+      const uploaded: Photo[] = []
+
+      for (const item of uploadFiles) {
+        try {
+          const url = await uploadFile(item.file)
+          uploaded.push({
+            id: nextId++,
+            date: item.date,
+            type: item.file.type.startsWith('image') ? 'image' : 'video',
+            url,
+            text: item.text,
+          })
+        } catch (e) {
+          console.warn('上传失败:', e)
+          toast.error(`上传失败: ${item.file.name}`)
+        }
+      }
+
+      if (uploaded.length > 0) {
+        const updated = [...existing, ...uploaded]
+        saveData('photos.json', updated)
+        setPhotos(updated)
+        toast.success(`成功添加 ${uploaded.length} 张照片`)
+      }
+    } finally {
+      setUploading(false)
+      setUploadFiles([])
+      setShowUpload(false)
+    }
+  }
 
   const grouped = photos.reduce<Record<string, Photo[]>>((acc, photo) => {
     if (!acc[photo.date]) acc[photo.date] = []
@@ -45,12 +158,15 @@ export default function AlbumPage() {
             <img src={asset('/icons/jinqi.svg')} alt="" className="inline-block w-8 h-8 md:w-10 md:h-10 align-middle" /> 时光记忆
           </h1>
           <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>我们的美好瞬间</p>
+          <button onClick={handleAddClick} className="btn mt-4">
+            + 添加照片
+          </button>
         </div>
 
         {photos.length === 0 ? (
           <div className="card text-center py-16">
             <div className="text-5xl mb-4">🖼️</div>
-            <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>还没有照片，去后台添加吧～</p>
+            <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>还没有照片，点击上方按钮添加吧～</p>
           </div>
         ) : (
           sortedDates.map((date) => (
@@ -65,7 +181,7 @@ export default function AlbumPage() {
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.05 }}
-                    className="img_card overflow-hidden"
+                    className="img_card overflow-hidden relative group"
                     onClick={() => setSelected(photo)}
                   >
                     <div className="aspect-square rounded-xl overflow-hidden">
@@ -82,6 +198,17 @@ export default function AlbumPage() {
                         </div>
                       )}
                     </div>
+                    {isLoggedIn() && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleDeleteClick(photo.id)
+                        }}
+                        className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/40 text-white text-xs flex items-center justify-center hover:bg-red-500"
+                      >
+                        ✕
+                      </button>
+                    )}
                     <p className="text-xs text-love-400 mt-2 text-center line-clamp-1">{photo.text}</p>
                   </motion.div>
                 ))}
@@ -116,6 +243,106 @@ export default function AlbumPage() {
                 <div className="p-4">
                   <p className="font-bold" style={{ color: '#333', fontFamily: "'Noto Serif SC', serif" }}>{selected.text}</p>
                   <p className="text-xs text-love-400 mt-1">{formatDate(selected.date)}</p>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <LoginModal
+        open={showLogin}
+        onLogin={handleLogin}
+        onCancel={() => setShowLogin(false)}
+      />
+
+      <ConfirmModal
+        open={deleteId !== null}
+        title="删除照片"
+        message="确定删除这张照片吗？删除后无法恢复。"
+        confirmText="删除"
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteId(null)}
+      />
+
+      <AnimatePresence>
+        {showUpload && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setShowUpload(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.8, opacity: 0 }}
+              className="max-w-md w-full"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="card">
+                <h2 className="text-lg font-bold mb-4" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>
+                  添加照片
+                </h2>
+                
+                <div className="mb-4">
+                  <label className="btn inline-flex items-center gap-2 cursor-pointer">
+                    <span>选择文件</span>
+                    <input type="file" multiple accept="image/*,video/*" onChange={handleFileSelect} className="hidden" />
+                  </label>
+                </div>
+
+                {uploadFiles.length > 0 && (
+                  <div className="mb-4">
+                    <p className="text-sm mb-2" style={{ color: '#777' }}>
+                      已选择 {uploadFiles.length} 个文件
+                    </p>
+                    <div className="space-y-3 max-h-[50vh] overflow-y-auto">
+                      {uploadFiles.map((item, index) => (
+                        <div key={index} className="p-3 bg-gray-50 rounded-lg">
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-sm font-medium truncate flex-1">{item.file.name}</span>
+                            <button
+                              onClick={() => removeUploadFile(index)}
+                              className="text-red-500 hover:text-red-700 ml-2"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                          <input
+                            type="date"
+                            value={item.date}
+                            onChange={(e) => updateUploadFile(index, { date: e.target.value })}
+                            className="input-field text-xs mb-2"
+                          />
+                          <input
+                            type="text"
+                            value={item.text}
+                            onChange={(e) => updateUploadFile(index, { text: e.target.value })}
+                            placeholder="添加描述..."
+                            className="input-field text-xs"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleUploadAll}
+                    disabled={uploading || uploadFiles.length === 0}
+                    className="btn flex-1 disabled:opacity-50"
+                  >
+                    {uploading ? '上传中...' : `上传 (${uploadFiles.length})`}
+                  </button>
+                  <button
+                    onClick={() => setShowUpload(false)}
+                    className="btn-outline"
+                  >
+                    取消
+                  </button>
                 </div>
               </div>
             </motion.div>

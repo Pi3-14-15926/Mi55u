@@ -1,14 +1,28 @@
 import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import toast from 'react-hot-toast'
 import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
 import { DiaryEntry, fetchData, formatDate } from '@/lib/data'
+import { isLoggedIn } from '@/lib/auth'
+import { loadData, saveData } from '@/lib/storage'
+import LoginModal from '@/components/LoginModal'
+import ConfirmModal from '@/components/admin/ConfirmModal'
 
 export default function DiaryPage() {
   const [entries, setEntries] = useState<DiaryEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const [showLogin, setShowLogin] = useState(false)
+  const [showEditor, setShowEditor] = useState(false)
+  const [editing, setEditing] = useState<DiaryEntry | null>(null)
+  const [title, setTitle] = useState('')
+  const [content, setContent] = useState('')
+  const [date, setDate] = useState('')
+  const [preview, setPreview] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [deleteId, setDeleteId] = useState<number | null>(null)
 
   useEffect(() => {
     fetchData<DiaryEntry[]>('/data/diary.json').then((data) => {
@@ -16,6 +30,80 @@ export default function DiaryPage() {
       setLoading(false)
     })
   }, [])
+
+  const resetEditor = () => {
+    setEditing(null)
+    setTitle('')
+    setContent('')
+    setDate(new Date().toISOString().split('T')[0])
+    setPreview(false)
+    setShowEditor(false)
+  }
+
+  const handleAddClick = () => {
+    if (isLoggedIn()) {
+      resetEditor()
+      setShowEditor(true)
+    } else {
+      setShowLogin(true)
+    }
+  }
+
+  const handleEditClick = (entry: DiaryEntry) => {
+    if (isLoggedIn()) {
+      setEditing(entry)
+      setTitle(entry.title)
+      setContent(entry.content)
+      setDate(entry.date)
+      setPreview(false)
+      setShowEditor(true)
+    } else {
+      setShowLogin(true)
+    }
+  }
+
+  const handleDeleteClick = (id: number) => {
+    if (isLoggedIn()) {
+      setDeleteId(id)
+    } else {
+      setShowLogin(true)
+    }
+  }
+
+  const handleLogin = () => {
+    setShowLogin(false)
+    resetEditor()
+    setShowEditor(true)
+  }
+
+  const handleSave = async () => {
+    if (!title.trim()) { toast.error('请输入标题'); return }
+    if (!content.trim()) { toast.error('请输入内容'); return }
+    setSaving(true)
+    try {
+      let updated: DiaryEntry[]
+      if (editing) {
+        updated = entries.map((e) => e.id === editing.id ? { ...e, title: title.trim(), content: content.trim(), date } : e)
+      } else {
+        const newId = entries.length > 0 ? Math.max(...entries.map((e) => e.id)) + 1 : 1
+        updated = [...entries, { id: newId, date, title: title.trim(), content: content.trim() }]
+      }
+      saveData('diary.json', updated)
+      setEntries(updated)
+      toast.success(editing ? '日记已更新' : '日记已添加')
+      resetEditor()
+    } catch { toast.error('保存失败') }
+    finally { setSaving(false) }
+  }
+
+  const confirmDelete = () => {
+    if (deleteId === null) return
+    const updated = entries.filter((e) => e.id !== deleteId)
+    saveData('diary.json', updated)
+    setEntries(updated)
+    setDeleteId(null)
+    toast.success('已删除')
+  }
 
   if (loading) {
     return (
@@ -37,12 +125,15 @@ export default function DiaryPage() {
             <img src={asset('/icons/diandi.svg')} alt="" className="inline-block w-8 h-8 md:w-10 md:h-10 align-middle" /> 点点滴滴
           </h1>
           <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>写下我们的日常</p>
+          <button onClick={handleAddClick} className="btn mt-4">
+            + 写日记
+          </button>
         </div>
 
         {sorted.length === 0 ? (
           <div className="card text-center py-16">
             <div className="text-5xl mb-4">📝</div>
-            <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>还没有日记，去后台写一篇吧～</p>
+            <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>还没有日记，点击上方按钮写一篇吧～</p>
           </div>
         ) : (
           <div className="relative">
@@ -63,7 +154,26 @@ export default function DiaryPage() {
                     <h2 className="text-lg font-bold" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>
                       {entry.title}
                     </h2>
-                    <span className="text-xs text-love-400">{formatDate(entry.date)}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-love-400">{formatDate(entry.date)}</span>
+                      {isLoggedIn() && (
+                        <div className="flex gap-1">
+                          <button
+                            onClick={() => handleEditClick(entry)}
+                            className="px-2 py-1 text-xs rounded-full tag hover:bg-love-100 transition-colors"
+                          >
+                            编辑
+                          </button>
+                          <button
+                            onClick={() => handleDeleteClick(entry.id)}
+                            className="px-2 py-1 text-xs rounded-full"
+                            style={{ background: '#fff0f0', color: '#fa5c7c' }}
+                          >
+                            删除
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <div className="leading-relaxed text-love-500" style={{ fontSize: '0.95rem' }}>
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -76,6 +186,108 @@ export default function DiaryPage() {
           </div>
         )}
       </div>
+
+      <LoginModal
+        open={showLogin}
+        onLogin={handleLogin}
+        onCancel={() => setShowLogin(false)}
+      />
+
+      <ConfirmModal
+        open={deleteId !== null}
+        title="删除日记"
+        message="确定删除这篇日记吗？删除后无法恢复。"
+        confirmText="删除"
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteId(null)}
+      />
+
+      <AnimatePresence>
+        {showEditor && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setShowEditor(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.8, opacity: 0 }}
+              className="max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="card">
+                <h2 className="text-lg font-bold mb-4" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>
+                  {editing ? '编辑日记' : '写日记'}
+                </h2>
+                
+                <div className="space-y-3">
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="标题"
+                    className="input-field"
+                  />
+                  
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="input-field"
+                  />
+                  
+                  <div className="flex items-center gap-2 mb-2">
+                    <button
+                      onClick={() => setPreview(false)}
+                      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${!preview ? 'tag' : 'text-love-400'}`}
+                    >
+                      编辑
+                    </button>
+                    <button
+                      onClick={() => setPreview(true)}
+                      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${preview ? 'tag' : 'text-love-400'}`}
+                    >
+                      预览
+                    </button>
+                  </div>
+                  
+                  {preview ? (
+                    <div className="min-h-[200px] p-4 bg-love-50 rounded-xl prose prose-sm max-w-none">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+                    </div>
+                  ) : (
+                    <textarea
+                      value={content}
+                      onChange={(e) => setContent(e.target.value)}
+                      placeholder="支持 Markdown 格式 ✨"
+                      className="input-field min-h-[200px] resize-y"
+                    />
+                  )}
+                  
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleSave}
+                      disabled={saving}
+                      className="btn flex-1 disabled:opacity-50"
+                    >
+                      {saving ? '保存中...' : '保存'}
+                    </button>
+                    <button
+                      onClick={() => setShowEditor(false)}
+                      className="btn-outline"
+                    >
+                      取消
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </MainLayout>
   )
 }

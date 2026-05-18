@@ -87,11 +87,11 @@ export default function AdminFiles() {
   }
 
   const selectAll = () => {
-    setSelectedIds(new Set(photos.map((p) => p.id)))
-  }
-
-  const deselectAll = () => {
-    setSelectedIds(new Set())
+    if (selectedIds.size === photos.length) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(photos.map((p) => p.id)))
+    }
   }
 
   const confirmBatchDelete = () => {
@@ -124,8 +124,16 @@ export default function AdminFiles() {
           <>
           <div className="card mb-4 flex items-center justify-between gap-2" style={{ padding: '0.6rem 1rem' }}>
             <div className="flex items-center gap-2">
-              <button onClick={selectAll} className="text-sm px-3 py-1.5 rounded tag hover:bg-love-100 transition-colors">全选</button>
-              <button onClick={deselectAll} className="text-sm px-3 py-1.5 rounded tag hover:bg-love-100 transition-colors">取消选择</button>
+              <button 
+                onClick={selectAll} 
+                className="text-sm px-3 py-1.5 rounded transition-colors"
+                style={{ 
+                  background: selectedIds.size === photos.length && photos.length > 0 ? '#4caf50' : '#f5f5f5',
+                  color: selectedIds.size === photos.length && photos.length > 0 ? '#fff' : '#959595'
+                }}
+              >
+                {selectedIds.size === photos.length && photos.length > 0 ? '取消全选' : '全选'}
+              </button>
             </div>
             <div className="flex items-center gap-3">
               {selectedIds.size > 0 && (
