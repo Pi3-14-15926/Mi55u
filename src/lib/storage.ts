@@ -2,6 +2,7 @@ import { isGitHubMode, readFile, writeFile, uploadFileAsBase64, deleteFile_, get
 import { asset } from './paths'
 import { GITHUB_REPO } from './repo'
 import { convertToWebP } from './image'
+import { getCurrentRole } from './auth'
 
 const _cb = () => '?t=' + Date.now()
 
@@ -117,14 +118,17 @@ export async function uploadFile(file: File): Promise<string> {
     reader.readAsDataURL(webp)
   })
 
+  const role = getCurrentRole()
+  const uploadDir = role === 'male' ? 'uploads/nan' : 'uploads/nv'
+
   if (isGitHubMode()) {
-    return uploadFileAsBase64(webp.name, dataUrl)
+    return uploadFileAsBase64(webp.name, dataUrl, uploadDir)
   }
 
   const res = await fetch(asset('/api/upload/'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filename: file.name, data: dataUrl }),
+    body: JSON.stringify({ filename: file.name, data: dataUrl, uploadDir }),
     signal: AbortSignal.timeout(10000),
   })
   if (!res.ok) throw new Error('上传失败')
@@ -145,7 +149,7 @@ export async function deleteUploadedFile(url: string): Promise<void> {
     return
   }
 
-  if (url.startsWith('/uploads/')) {
+  if (url.startsWith('/uploads/') || url.startsWith('/nan/') || url.startsWith('/nv/')) {
     fetch(asset('/api/delete-file/'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

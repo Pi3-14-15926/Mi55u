@@ -110,13 +110,13 @@ export async function deleteFile_(path: string, msg?: string): Promise<void> {
   })
 }
 
-export async function uploadFileAsBase64(filename: string, dataUrl: string): Promise<string> {
+export async function uploadFileAsBase64(filename: string, dataUrl: string, uploadDir: string = 'uploads'): Promise<string> {
   const marker = ';base64,'
   const idx = dataUrl.indexOf(marker)
   if (idx === -1) throw new Error('无效的 data URL')
   const b64 = dataUrl.slice(idx + marker.length)
   const safe = Date.now() + '-' + filename.replace(/[^a-zA-Z0-9\u4e00-\u9fff._-]/g, '_')
-  const repoPath = `public/uploads/${safe}`
+  const repoPath = `public/${uploadDir}/${safe}`
   const c = getGitHubConfig()
   const existing = await readFile(repoPath)
   const body: Record<string, unknown> = {

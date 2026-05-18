@@ -29,6 +29,7 @@ export interface Photo {
   type: 'image' | 'video'
   url: string
   text: string
+  role?: 'male' | 'female'
 }
 
 export interface DiaryEntry {
@@ -36,6 +37,7 @@ export interface DiaryEntry {
   date: string
   title: string
   content: string
+  role?: 'male' | 'female'
 }
 
 export interface TodoItem {
@@ -74,7 +76,7 @@ export function formatDate(dateStr: string): string {
   const year = d.getFullYear()
   const month = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
-  return `${year}年${month}月${day}日`
+  return `${year}-${month}-${day}`
 }
 
 export async function fetchData<T>(path: string): Promise<T | null> {

@@ -133,18 +133,19 @@ ${entries}
   if (method === 'POST' && url === '/api/upload') {
     try {
       const body = JSON.parse(await readBody(req));
-      const { filename, data } = body;
+      const { filename, data, uploadDir } = body;
       if (!filename || !data) return json({ error: 'missing filename or data' }, 400);
       const ext = path.extname(filename);
       const base = path.basename(filename, ext).replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]/g, '_');
       const safeName = Date.now() + '-' + base + ext;
-      const uploadDir = path.join(ROOT, 'public', 'uploads');
-      if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+      const uploadPath = uploadDir || 'uploads';
+      const uploadDirPath = path.join(ROOT, 'public', uploadPath);
+      if (!fs.existsSync(uploadDirPath)) fs.mkdirSync(uploadDirPath, { recursive: true });
       const match = data.match(/^data:([^;]+);base64,(.+)$/);
       if (!match) return json({ error: 'invalid data URL' }, 400);
       const buffer = Buffer.from(match[2], 'base64');
-      fs.writeFileSync(path.join(uploadDir, safeName), buffer);
-      json({ success: true, url: '/uploads/' + safeName });
+      fs.writeFileSync(path.join(uploadDirPath, safeName), buffer);
+      json({ success: true, url: `/${uploadPath}/${safeName}` });
     } catch (e) { json({ error: e.message }, 500); }
     return;
   }
@@ -154,9 +155,23 @@ ${entries}
     try {
       const body = JSON.parse(await readBody(req));
       const { url: fileUrl } = body;
-      if (!fileUrl || !fileUrl.startsWith('/uploads/')) return json({ error: 'invalid url' }, 400);
-      const filename = path.basename(fileUrl);
-      const filePath = path.join(ROOT, 'public', 'uploads', filename);
+      if (!fileUrl) return json({ error: 'invalid url' }, 400);
+      
+      let filename, uploadsDir;
+      if (fileUrl.startsWith('/uploads/')) {
+        filename = path.basename(fileUrl);
+        uploadsDir = path.join(ROOT, 'public', 'uploads');
+      } else if (fileUrl.startsWith('/nan/')) {
+        filename = path.basename(fileUrl);
+        uploadsDir = path.join(ROOT, 'public', 'nan');
+      } else if (fileUrl.startsWith('/nv/')) {
+        filename = path.basename(fileUrl);
+        uploadsDir = path.join(ROOT, 'public', 'nv');
+      } else {
+        return json({ error: 'invalid url' }, 400);
+      }
+      
+      const filePath = path.join(uploadsDir, filename);
       if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
       json({ success: true });
     } catch (e) { json({ error: e.message }, 500); }

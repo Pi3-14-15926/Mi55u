@@ -2,7 +2,12 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
-import { login, isLoggedIn } from '@/lib/auth'
+import { 
+  login, isLoggedIn, UserRole,
+  isSavePasswordEnabled, isAutoLoginEnabled,
+  getSavedPassword, getSavedRole,
+  setSavePassword, setAutoLogin, saveCredentials
+} from '@/lib/auth'
 import { fetchData } from '@/lib/data'
 import type { Config } from '@/lib/data'
 import { defaultConfig } from '@/lib/defaultConfig'
@@ -12,10 +17,46 @@ export default function AdminLogin() {
   const [loading, setLoading] = useState(false)
   const [siteIcon, setSiteIcon] = useState('')
   const [siteTitle, setSiteTitle] = useState('')
+  const [role, setRole] = useState<UserRole>('male')
+  const [savePwd, setSavePwd] = useState(false)
+  const [autoLogin, setAutoLoginState] = useState(false)
   const router = useRouter()
 
   useEffect(() => {
-    if (isLoggedIn()) router.replace('/admin/dashboard')
+    if (isLoggedIn()) {
+      router.replace('/admin/dashboard')
+      return
+    }
+    
+    const savedSavePwd = isSavePasswordEnabled()
+    const savedAutoLogin = isAutoLoginEnabled()
+    setSavePwd(savedSavePwd)
+    setAutoLoginState(savedAutoLogin)
+    
+    if (savedSavePwd) {
+      const savedPassword = getSavedPassword()
+      const savedRole = getSavedRole()
+      if (savedPassword) {
+        setPassword(savedPassword)
+        setRole(savedRole)
+      }
+    }
+    
+    if (savedAutoLogin && savedSavePwd) {
+      const savedPassword = getSavedPassword()
+      const savedRole = getSavedRole()
+      if (savedPassword) {
+        setLoading(true)
+        setTimeout(() => {
+          if (login(savedPassword, savedRole)) {
+            toast.success('自动登录成功')
+            router.push('/admin/dashboard')
+          } else {
+            setLoading(false)
+          }
+        }, 500)
+      }
+    }
   }, [router])
 
   useEffect(() => {
@@ -30,7 +71,12 @@ export default function AdminLogin() {
     e.preventDefault()
     setLoading(true)
     setTimeout(() => {
-      if (login(password)) {
+      if (login(password, role)) {
+        setSavePassword(savePwd)
+        setAutoLogin(autoLogin)
+        if (savePwd) {
+          saveCredentials(password, role)
+        }
         toast.success('登录成功')
         router.push('/admin/dashboard')
       } else {
@@ -65,8 +111,59 @@ export default function AdminLogin() {
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
+            <label className="block text-xs mb-1.5" style={{ color: '#959595', fontFamily: "'Noto Sans SC', sans-serif", letterSpacing: '0.05em' }}>当前身份</label>
+            <div className="flex rounded-xl overflow-hidden border border-gray-200">
+              <button
+                type="button"
+                onClick={() => setRole('male')}
+                className="flex-1 py-2.5 px-4 text-sm font-medium transition-colors"
+                style={{
+                  background: role === 'male' ? '#000' : '#fff',
+                  color: role === 'male' ? '#fff' : '#666',
+                  fontFamily: "'Noto Serif SC', serif",
+                }}
+              >
+                男主
+              </button>
+              <button
+                type="button"
+                onClick={() => setRole('female')}
+                className="flex-1 py-2.5 px-4 text-sm font-medium transition-colors"
+                style={{
+                  background: role === 'female' ? '#000' : '#fff',
+                  color: role === 'female' ? '#fff' : '#666',
+                  fontFamily: "'Noto Serif SC', serif",
+                }}
+              >
+                女主
+              </button>
+            </div>
+          </div>
+          <div>
             <label className="block text-xs mb-1.5" style={{ color: '#959595', fontFamily: "'Noto Sans SC', sans-serif", letterSpacing: '0.05em' }}>密码</label>
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="请输入密码" className="input-field" autoFocus />
+          </div>
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={savePwd}
+                onChange={(e) => setSavePwd(e.target.checked)}
+                className="w-4 h-4 rounded"
+                style={{ accentColor: '#000' }}
+              />
+              <span className="text-xs" style={{ color: '#666', fontFamily: "'Noto Sans SC', sans-serif" }}>保存密码</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoLogin}
+                onChange={(e) => setAutoLoginState(e.target.checked)}
+                className="w-4 h-4 rounded"
+                style={{ accentColor: '#000' }}
+              />
+              <span className="text-xs" style={{ color: '#666', fontFamily: "'Noto Sans SC', sans-serif" }}>自动登录</span>
+            </label>
           </div>
           <button
             type="submit"

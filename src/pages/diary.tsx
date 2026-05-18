@@ -5,9 +5,10 @@ import remarkGfm from 'remark-gfm'
 import toast from 'react-hot-toast'
 import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
-import { DiaryEntry, fetchData, formatDate } from '@/lib/data'
-import { isLoggedIn } from '@/lib/auth'
+import { DiaryEntry, Config, fetchData, formatDate } from '@/lib/data'
+import { isLoggedIn, getCurrentRole } from '@/lib/auth'
 import { loadData, saveData } from '@/lib/storage'
+import { defaultConfig } from '@/lib/defaultConfig'
 import LoginModal from '@/components/LoginModal'
 import ConfirmModal from '@/components/admin/ConfirmModal'
 
@@ -23,8 +24,12 @@ export default function DiaryPage() {
   const [preview, setPreview] = useState(false)
   const [saving, setSaving] = useState(false)
   const [deleteId, setDeleteId] = useState<number | null>(null)
+  const [config, setConfig] = useState<Config>(defaultConfig as Config)
 
   useEffect(() => {
+    fetchData<Config>('/data/config.json').then((cfg) => {
+      if (cfg) setConfig(cfg)
+    })
     fetchData<DiaryEntry[]>('/data/diary.json').then((data) => {
       setEntries(data || [])
       setLoading(false)
@@ -81,12 +86,13 @@ export default function DiaryPage() {
     if (!content.trim()) { toast.error('请输入内容'); return }
     setSaving(true)
     try {
+      const currentRole = getCurrentRole()
       let updated: DiaryEntry[]
       if (editing) {
-        updated = entries.map((e) => e.id === editing.id ? { ...e, title: title.trim(), content: content.trim(), date } : e)
+        updated = entries.map((e) => e.id === editing.id ? { ...e, title: title.trim(), content: content.trim(), date, role: currentRole } : e)
       } else {
         const newId = entries.length > 0 ? Math.max(...entries.map((e) => e.id)) + 1 : 1
-        updated = [...entries, { id: newId, date, title: title.trim(), content: content.trim() }]
+        updated = [...entries, { id: newId, date, title: title.trim(), content: content.trim(), role: currentRole }]
       }
       saveData('diary.json', updated)
       setEntries(updated)
@@ -136,37 +142,36 @@ export default function DiaryPage() {
             <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>还没有日记，点击上方按钮写一篇吧～</p>
           </div>
         ) : (
-          <div className="relative">
-            <div className="absolute left-6 md:left-8 top-0 bottom-0 w-px" style={{ background: 'linear-gradient(to bottom, #d0cece, transparent)' }} />
-
-            {sorted.map((entry, i) => (
-              <motion.div
-                key={entry.id}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.1 }}
-                className="relative pl-14 md:pl-16 pb-8"
-              >
-                <div className="absolute left-3 md:left-4 top-2 w-3 h-3 rounded-full bg-white border-2" style={{ borderColor: '#2098ff' }} />
-
-                <div className="card">
-                  <div className="flex items-center justify-between mb-3">
-                    <h2 className="text-lg font-bold" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>
-                      {entry.title}
-                    </h2>
-                    <div className="flex items-center gap-2">
+          <div className="space-y-6">
+            {sorted.map((entry, i) => {
+              const isFemale = entry.role === 'female'
+              return (
+                <motion.div
+                  key={entry.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.1 }}
+                  className={`flex gap-3 ${isFemale ? 'flex-row-reverse' : 'flex-row'}`}
+                >
+                  <img 
+                    src={isFemale ? (config.avatarUrlFemale || '') : (config.avatarUrlMale || '')} 
+                    alt="" 
+                    className="w-10 h-10 rounded-full object-cover border-2 border-white shadow-md flex-shrink-0"
+                  />
+                  <div className={`min-w-[280px] max-w-[75%] ${isFemale ? 'items-end' : 'items-start'}`}>
+                    <div className={`flex items-center gap-2 mb-1 ${isFemale ? 'justify-end' : 'justify-start'}`}>
                       <span className="text-xs text-love-400">{formatDate(entry.date)}</span>
                       {isLoggedIn() && (
                         <div className="flex gap-1">
                           <button
                             onClick={() => handleEditClick(entry)}
-                            className="px-2 py-1 text-xs rounded-full tag hover:bg-love-100 transition-colors"
+                            className="px-2 py-0.5 text-xs rounded-full tag hover:bg-love-100 transition-colors"
                           >
                             编辑
                           </button>
                           <button
                             onClick={() => handleDeleteClick(entry.id)}
-                            className="px-2 py-1 text-xs rounded-full"
+                            className="px-2 py-0.5 text-xs rounded-full"
                             style={{ background: '#fff0f0', color: '#fa5c7c' }}
                           >
                             删除
@@ -174,15 +179,27 @@ export default function DiaryPage() {
                         </div>
                       )}
                     </div>
+                    <div 
+                      className="card"
+                      style={{ 
+                        borderRadius: isFemale ? '1rem 0.25rem 1rem 1rem' : '0.25rem 1rem 1rem 1rem',
+                        padding: '0.75rem 1rem',
+                        background: isFemale ? '#95ec69' : '#fff',
+                      }}
+                    >
+                      <h2 className="font-bold mb-1" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333', fontSize: '0.95rem' }}>
+                        {entry.title}
+                      </h2>
+                      <div className="leading-relaxed" style={{ fontSize: '0.95rem', color: '#333' }}>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {entry.content}
+                        </ReactMarkdown>
+                      </div>
+                    </div>
                   </div>
-                  <div className="leading-relaxed text-love-500" style={{ fontSize: '0.95rem' }}>
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {entry.content}
-                    </ReactMarkdown>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
+                </motion.div>
+              )
+            })}
           </div>
         )}
       </div>
