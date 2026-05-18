@@ -62,8 +62,21 @@ export default function Navbar() {
               )
             })}
             <Link
-              href="/admin"
+              href="/files/dashboard"
               className="ml-3 px-4 py-1.5 no-underline transition-all duration-200"
+              style={{
+                color: '#777',
+                fontFamily: "'Noto Serif SC', serif",
+                fontSize: '0.85rem',
+                border: '1px solid rgba(208,206,206,0.5)',
+                borderRadius: '2rem',
+              }}
+            >
+              文件
+            </Link>
+            <Link
+              href="/admin"
+              className="px-4 py-1.5 no-underline transition-all duration-200"
               style={{
                 color: '#777',
                 fontFamily: "'Noto Serif SC', serif",
@@ -110,6 +123,14 @@ export default function Navbar() {
                     {item.label}
                   </Link>
                 ))}
+                <Link
+                  href="/files/dashboard"
+                  onClick={() => setIsOpen(false)}
+                  className="block px-4 py-2 no-underline rounded-xl transition-colors"
+                  style={{ color: '#777', fontFamily: "'Noto Serif SC', serif" }}
+                >
+                  文件
+                </Link>
                 <Link
                   href="/admin"
                   onClick={() => setIsOpen(false)}

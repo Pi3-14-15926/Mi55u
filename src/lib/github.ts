@@ -10,6 +10,16 @@ export interface GitHubConfig {
   branch: string
 }
 
+export function isGitHubPages(): boolean {
+  if (typeof window === 'undefined') return false
+  return window.location.hostname.endsWith('.github.io')
+}
+
+export function isLocalDev(): boolean {
+  if (typeof window === 'undefined') return true
+  return window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+}
+
 export function getGitHubConfig(): GitHubConfig | null {
   if (typeof window === 'undefined') return null
   try {
