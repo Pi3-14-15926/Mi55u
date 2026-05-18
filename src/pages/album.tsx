@@ -3,10 +3,11 @@ import { motion, AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
-import { Photo, fetchData, formatDate } from '@/lib/data'
+import { Photo, Config, fetchData, formatDate } from '@/lib/data'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
 import { isLoggedIn } from '@/lib/auth'
 import { loadData, saveData, uploadFile, deleteUploadedFile } from '@/lib/storage'
+import { defaultConfig } from '@/lib/defaultConfig'
 import LoginModal from '@/components/LoginModal'
 import ConfirmModal from '@/components/admin/ConfirmModal'
 
@@ -19,8 +20,14 @@ export default function AlbumPage() {
   const [showUpload, setShowUpload] = useState(false)
   const [uploadFiles, setUploadFiles] = useState<{ file: File; date: string; text: string }[]>([])
   const [uploading, setUploading] = useState(false)
+  const [showWall, setShowWall] = useState<string | null>(null)
+  const [config, setConfig] = useState<Config>(defaultConfig as Config)
+  const [deleteMode, setDeleteMode] = useState(false)
 
   useEffect(() => {
+    fetchData<Config>('/data/config.json').then((cfg) => {
+      if (cfg) setConfig(cfg)
+    })
     fetchData<Photo[]>('/data/photos.json').then((data) => {
       const list = data || []
       setPhotos(list)
@@ -169,52 +176,104 @@ export default function AlbumPage() {
             <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>还没有照片，点击上方按钮添加吧～</p>
           </div>
         ) : (
-          sortedDates.map((date) => (
-            <motion.div key={date} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
-              <h2 className="font-bold mb-4 flex items-center gap-2" style={{ fontFamily: "'Noto Serif SC', serif", fontSize: '1.3rem', color: '#333' }}>
-                <span>📅</span> {formatDate(date)}
-              </h2>
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                {grouped[date].map((photo, i) => (
-                  <motion.div
-                    key={photo.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.05 }}
-                    className="img_card overflow-hidden relative group"
-                    onClick={() => setSelected(photo)}
-                  >
-                    <div className="aspect-square rounded-xl overflow-hidden">
-                      {photo.type === 'image' ? (
-                        <img src={toCdnUrl(photo.url)} alt={photo.text} className="w-full h-full object-cover transition-transform duration-500 hover:scale-110" />
-                      ) : (
-                        <div className="w-full h-full bg-love-100 flex items-center justify-center relative">
-                          <video src={toCdnUrl(photo.url)} className="w-full h-full object-cover" muted />
-                          <div className="absolute inset-0 flex items-center justify-center">
-                            <div className="w-12 h-12 rounded-full bg-white/80 flex items-center justify-center">
-                              <span className="text-love-500 text-xl ml-0.5">▶</span>
-                            </div>
-                          </div>
-                        </div>
+          sortedDates.map((date) => {
+            const datePhotos = grouped[date]
+            const displayPhotos = datePhotos.slice(0, 4)
+            const extraCount = datePhotos.length - 4
+            
+            return (
+              <motion.div key={date} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
+                <div className="flex items-center gap-3 mb-4">
+                  <img 
+                    src={config.avatarUrlMale || config.avatarUrlFemale || ''} 
+                    alt="" 
+                    className="w-10 h-10 rounded-full object-cover border-2 border-white shadow-md"
+                  />
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold" style={{ fontFamily: "'Noto Serif SC', serif", fontSize: '1rem', color: '#333' }}>
+                        {config.maleName}
+                      </span>
+                      {isLoggedIn() && (
+                        <button
+                          onClick={() => setDeleteMode(!deleteMode)}
+                          className="px-2 py-0.5 rounded-full text-xs transition-colors"
+                          style={{ 
+                            background: deleteMode ? '#e8f5e9' : '#f5f5f5',
+                            color: deleteMode ? '#4caf50' : '#959595',
+                            border: deleteMode ? '1px solid #a5d6a7' : '1px solid #e0e0e0'
+                          }}
+                        >
+                          {deleteMode ? '删除完成' : '删除照片'}
+                        </button>
                       )}
                     </div>
-                    {isLoggedIn() && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleDeleteClick(photo.id)
-                        }}
-                        className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/40 text-white text-xs flex items-center justify-center hover:bg-red-500"
+                    <div className="flex items-center gap-2 text-sm text-love-400">
+                      <span>{formatDate(date)}</span>
+                      <span>·</span>
+                      <span>{datePhotos.length}张照片</span>
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="grid grid-cols-2 gap-2" style={{ maxWidth: '400px' }}>
+                  {displayPhotos.map((photo, i) => {
+                    const isLast = i === 3 && extraCount > 0
+                    const shouldExpand = displayPhotos.length < 4 && i === 0
+                    
+                    return (
+                      <motion.div
+                        key={photo.id}
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: i * 0.05 }}
+                        className={`relative overflow-hidden rounded-xl cursor-pointer ${shouldExpand ? 'row-span-2 col-span-2' : ''} ${displayPhotos.length === 3 && i === 0 ? 'row-span-2' : ''}`}
+                        style={{ aspectRatio: shouldExpand || (displayPhotos.length === 3 && i === 0) ? undefined : '1' }}
+                        onClick={() => isLast ? setShowWall(date) : setSelected(photo)}
                       >
-                        ✕
-                      </button>
-                    )}
-                    <p className="text-xs text-love-400 mt-2 text-center line-clamp-1">{photo.text}</p>
-                  </motion.div>
-                ))}
-              </div>
-            </motion.div>
-          ))
+                        {photo.type === 'image' ? (
+                          <img 
+                            src={toCdnUrl(photo.url)} 
+                            alt={photo.text} 
+                            className={`w-full h-full object-cover transition-transform duration-500 hover:scale-105 ${isLast ? 'blur-sm' : ''}`} 
+                          />
+                        ) : (
+                          <div className="w-full h-full bg-love-100 flex items-center justify-center relative">
+                            <video src={toCdnUrl(photo.url)} className={`w-full h-full object-cover ${isLast ? 'blur-sm' : ''}`} muted />
+                            {!isLast && (
+                              <div className="absolute inset-0 flex items-center justify-center">
+                                <div className="w-10 h-10 rounded-full bg-white/80 flex items-center justify-center">
+                                  <span className="text-love-500 text-lg ml-0.5">▶</span>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        
+                        {isLast && (
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                            <span className="text-white text-2xl font-bold">+{extraCount}</span>
+                          </div>
+                        )}
+                        
+                        {deleteMode && !isLast && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleDeleteClick(photo.id)
+                            }}
+                            className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/40 text-white text-xs flex items-center justify-center hover:bg-red-500"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </motion.div>
+                    )
+                  })}
+                </div>
+              </motion.div>
+            )
+          })
         )}
       </div>
 
@@ -346,6 +405,119 @@ export default function AlbumPage() {
                 </div>
               </div>
             </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showWall && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 overflow-y-auto"
+            style={{ 
+              background: '#fff',
+              backgroundImage: 'linear-gradient(rgba(37,82,110,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(37,82,110,0.06) 1px, transparent 1px)',
+              backgroundSize: '1.5rem 1.5rem'
+            }}
+            onClick={() => setShowWall(null)}
+          >
+            <div className="min-h-screen flex flex-col items-center p-4 pt-8 relative z-10">
+              <div className="w-full max-w-4xl">
+                <div className="flex items-center justify-between mb-8">
+                  <div className="flex items-center gap-3">
+                    <div>
+                      <h2 className="text-gray-800 text-2xl font-bold" style={{ fontFamily: "'Noto Serif SC', serif" }}>
+                        {formatDate(showWall)}
+                      </h2>
+                      <p className="text-gray-500 text-sm mt-1">
+                        共 {grouped[showWall]?.length || 0} 张照片
+                      </p>
+                    </div>
+                    {isLoggedIn() && (
+                      <button
+                        onClick={() => setDeleteMode(!deleteMode)}
+                        className="px-3 py-1.5 rounded-full text-xs transition-colors"
+                        style={{ 
+                          background: deleteMode ? '#e8f5e9' : '#f5f5f5',
+                          color: deleteMode ? '#4caf50' : '#959595',
+                          border: deleteMode ? '1px solid #a5d6a7' : '1px solid #e0e0e0'
+                        }}
+                      >
+                        {deleteMode ? '删除完成' : '删除照片'}
+                      </button>
+                    )}
+                  </div>
+                  <button 
+                    onClick={() => setShowWall(null)}
+                    className="btn-outline text-sm"
+                  >
+                    ✕ 关闭
+                  </button>
+                </div>
+                
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                  {grouped[showWall]?.map((photo, i) => (
+                    <motion.div
+                      key={photo.id}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: i * 0.05 }}
+                      className="overflow-hidden cursor-pointer rounded-2xl relative"
+                      style={{
+                        background: 'rgba(255,255,255,0.6)',
+                        backdropFilter: 'blur(20px)',
+                        WebkitBackdropFilter: 'blur(20px)',
+                        border: '1px solid rgba(255,255,255,0.8)',
+                        boxShadow: '0 8px 32px rgba(0,0,0,0.08)',
+                        padding: '0.5rem'
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (!deleteMode) {
+                          setSelected(photo)
+                          setShowWall(null)
+                        }
+                      }}
+                    >
+                      <div className="aspect-square rounded-xl overflow-hidden">
+                        {photo.type === 'image' ? (
+                          <img 
+                            src={toCdnUrl(photo.url)} 
+                            alt={photo.text} 
+                            className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" 
+                          />
+                        ) : (
+                          <div className="w-full h-full bg-love-100 flex items-center justify-center relative">
+                            <video src={toCdnUrl(photo.url)} className="w-full h-full object-cover" muted />
+                            <div className="absolute inset-0 flex items-center justify-center">
+                              <div className="w-10 h-10 rounded-full bg-white/80 flex items-center justify-center">
+                                <span className="text-love-500 text-lg ml-0.5">▶</span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      {deleteMode && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleDeleteClick(photo.id)
+                          }}
+                          className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/40 text-white text-xs flex items-center justify-center hover:bg-red-500"
+                        >
+                          ✕
+                        </button>
+                      )}
+                      {photo.text && (
+                        <p className="text-xs text-love-400 mt-2 text-center line-clamp-1">{photo.text}</p>
+                      )}
+                    </motion.div>
+                  ))}
+                </div>
+              </div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
