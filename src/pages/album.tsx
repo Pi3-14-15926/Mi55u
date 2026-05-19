@@ -5,10 +5,10 @@ import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
 import { Photo, Config, fetchData, formatDate, loadFullConfig } from '@/lib/data'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
-import { isLoggedIn, getCurrentRole } from '@/lib/auth'
+import { isLoggedIn, getCurrentRole, canEdit, canDelete, canDeleteAll, loginAsGuest } from '@/lib/auth'
 import { loadData, saveData, uploadFile, deleteUploadedFile } from '@/lib/storage'
 import { defaultConfig } from '@/lib/defaultConfig'
-import LoginModal from '@/components/LoginModal'
+import GitHubLoginModal from '@/components/GitHubLoginModal'
 import ConfirmModal from '@/components/admin/ConfirmModal'
 
 export default function AlbumPage() {
@@ -54,7 +54,7 @@ export default function AlbumPage() {
   }
 
   const handleAddClick = () => {
-    if (isLoggedIn()) {
+    if (canEdit()) {
       setPresetDate('')
       setShowUpload(true)
     } else {
@@ -63,7 +63,7 @@ export default function AlbumPage() {
   }
 
   const handleAddToDate = (date: string) => {
-    if (isLoggedIn()) {
+    if (canEdit()) {
       setPresetDate(date)
       setShowUpload(true)
     } else {
@@ -72,7 +72,7 @@ export default function AlbumPage() {
   }
 
   const handleDeleteClick = (id: number) => {
-    if (isLoggedIn()) {
+    if (canDelete()) {
       setDeleteId(id)
     } else {
       setShowLogin(true)
@@ -289,7 +289,7 @@ export default function AlbumPage() {
                       </span>
                       <span className="text-xs text-love-400">{formatDate(grid.date)}</span>
                       <span className="text-xs text-love-400">{grid.photos.length}张</span>
-                      {isLoggedIn() && (
+                      {canEdit() && (
                         <>
                           <button
                             onClick={() => handleAddToDate(grid.date)}
@@ -348,7 +348,7 @@ export default function AlbumPage() {
                         <p className="text-sm text-left font-medium flex-1" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>
                           {grid.description || '记录美好瞬间'}
                         </p>
-                        {isLoggedIn() && (
+                        {canEdit() && (
                           <button
                             onClick={() => handleEditDescription(`${grid.role}-${grid.date}`, grid.description)}
                             className="px-2 py-0.5 rounded-full text-xs transition-colors"
@@ -465,9 +465,9 @@ export default function AlbumPage() {
         )}
       </AnimatePresence>
 
-      <LoginModal
+      <GitHubLoginModal
         open={showLogin}
-        onLogin={handleLogin}
+        onSuccess={handleLogin}
         onCancel={() => setShowLogin(false)}
       />
 
@@ -591,7 +591,7 @@ export default function AlbumPage() {
                         共 {getWallPhotos(showWall, wallRole).length} 张照片
                       </p>
                     </div>
-                    {isLoggedIn() && (
+                    {canDelete() && (
                       <button
                         onClick={() => setDeleteMode(!deleteMode)}
                         className="px-3 py-1.5 rounded-full text-xs transition-colors"

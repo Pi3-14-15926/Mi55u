@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import AdminLayout from '@/components/admin/AdminLayout'
-import { isLoggedIn, logout } from '@/lib/auth'
+import { isAdminLoggedIn, logout } from '@/lib/auth'
 import { loadFullConfig } from '@/lib/data'
 import { loadData } from '@/lib/storage'
 import { defaultConfig } from '@/lib/defaultConfig'
@@ -18,7 +18,7 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState({ photos: 0, diary: 0, todos: 0, done: 0 })
 
   useEffect(() => {
-    if (!isLoggedIn()) { router.replace('/admin'); return }
+    if (!isAdminLoggedIn()) { router.replace('/admin'); return }
     loadStats()
   }, [router])
 

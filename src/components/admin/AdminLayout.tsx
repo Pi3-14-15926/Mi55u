@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
-import { isLoggedIn, getCurrentRole, UserRole } from '@/lib/auth'
+import { isAdminLoggedIn, getCurrentRole, UserRole } from '@/lib/auth'
 
 interface AdminLayoutProps {
   children: ReactNode
@@ -21,6 +21,7 @@ const navGroups = [
     title: '系统设置',
     items: [
       { href: '/admin/info', label: '信息设置', icon: '📋' },
+      { href: '/admin/users', label: '用户设置', icon: '👥' },
       { href: '/admin/settings', label: '网站设置', icon: '⚙️' },
       { href: '/admin/github', label: 'GitHub', icon: '🔑' },
       { href: '/admin/backup', label: '导入导出', icon: '💾' },
@@ -36,7 +37,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   const [role, setRole] = useState<UserRole>('male')
 
   useEffect(() => {
-    if (!isLoggedIn()) {
+    if (!isAdminLoggedIn()) {
       router.replace('/admin')
     } else {
       setChecked(true)
@@ -73,11 +74,11 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
           <div className="mt-2 flex items-center gap-2">
             <span className="text-xs font-medium" style={{ color: '#333', fontFamily: "'Noto Serif SC', serif" }}>当前身份</span>
             <span className="text-sm px-2.5 py-1 rounded-full font-medium" style={{ 
-              background: role === 'male' ? '#e3f2fd' : '#fce4ec',
-              color: role === 'male' ? '#1976d2' : '#c2185b',
+              background: role === 'admin' ? '#e8f5e9' : role === 'male' ? '#e3f2fd' : '#fce4ec',
+              color: role === 'admin' ? '#2e7d32' : role === 'male' ? '#1976d2' : '#c2185b',
               fontFamily: "'Noto Serif SC', serif"
             }}>
-              {role === 'male' ? '男主' : '女主'}
+              {role === 'admin' ? '管理员' : role === 'male' ? '男主' : '女主'}
             </span>
           </div>
         </div>

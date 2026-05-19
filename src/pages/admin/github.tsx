@@ -3,7 +3,7 @@ import { useRouter } from 'next/router'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import AdminLayout from '@/components/admin/AdminLayout'
-import { isLoggedIn } from '@/lib/auth'
+import { isAdminLoggedIn } from '@/lib/auth'
 import { getGitHubConfig, saveGitHubConfig, clearGitHubConfig, isGitHubMode } from '@/lib/github'
 import { loadData, saveData } from '@/lib/storage'
 
@@ -22,7 +22,7 @@ export default function AdminGitHub() {
   const [repoSaved, setRepoSaved] = useState(false)
 
   useEffect(() => {
-    if (!isLoggedIn()) { router.replace('/admin'); return }
+    if (!isAdminLoggedIn()) { router.replace('/admin'); return }
     
     // 加载已保存的 GitHub 配置
     const gh = getGitHubConfig()

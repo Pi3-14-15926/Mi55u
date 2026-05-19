@@ -80,7 +80,7 @@ export interface Photo {
   type: 'image' | 'video'
   url: string
   text: string
-  role?: 'male' | 'female'
+  role?: 'male' | 'female' | 'admin' | 'guest'
 }
 
 export interface DiaryEntry {
@@ -88,7 +88,7 @@ export interface DiaryEntry {
   date: string
   title: string
   content: string
-  role?: 'male' | 'female'
+  role?: 'male' | 'female' | 'admin' | 'guest'
 }
 
 export interface TodoItem {

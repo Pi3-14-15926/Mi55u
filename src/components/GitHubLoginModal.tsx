@@ -50,8 +50,8 @@ export default function GitHubLoginModal({ open, onSuccess, onCancel }: GitHubLo
         branch: 'main'
       })
 
-      // 保存角色信息
-      localStorage.setItem('love_admin_auth', JSON.stringify({
+      // 保存角色信息到文件管理专用的 key
+      localStorage.setItem('love_files_auth', JSON.stringify({
         loggedIn: true,
         username: 'github',
         timestamp: Date.now(),

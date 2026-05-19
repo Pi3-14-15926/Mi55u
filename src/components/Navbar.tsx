@@ -4,6 +4,7 @@ import { useRouter } from 'next/router'
 import { motion, AnimatePresence } from 'framer-motion'
 import { fetchData } from '@/lib/data'
 import { defaultConfig } from '@/lib/defaultConfig'
+import FilesButton from './FilesButton'
 import type { Config } from '@/lib/data'
 
 const navItems = [
@@ -61,8 +62,7 @@ export default function Navbar() {
                 </Link>
               )
             })}
-            <Link
-              href="/files/dashboard"
+            <FilesButton
               className="ml-3 px-4 py-1.5 no-underline transition-all duration-200"
               style={{
                 color: '#777',
@@ -71,9 +71,7 @@ export default function Navbar() {
                 border: '1px solid rgba(208,206,206,0.5)',
                 borderRadius: '2rem',
               }}
-            >
-              文件
-            </Link>
+            />
             <Link
               href="/admin"
               className="px-4 py-1.5 no-underline transition-all duration-200"
@@ -123,14 +121,11 @@ export default function Navbar() {
                     {item.label}
                   </Link>
                 ))}
-                <Link
-                  href="/files/dashboard"
-                  onClick={() => setIsOpen(false)}
+                <FilesButton
                   className="block px-4 py-2 no-underline rounded-xl transition-colors"
                   style={{ color: '#777', fontFamily: "'Noto Serif SC', serif" }}
-                >
-                  文件
-                </Link>
+                  onClick={() => setIsOpen(false)}
+                />
                 <Link
                   href="/admin"
                   onClick={() => setIsOpen(false)}

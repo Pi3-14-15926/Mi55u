@@ -1,4 +1,4 @@
-import { isGitHubMode, readFile, writeFile, uploadFileAsBase64, deleteFile_, getRawUrl } from './github'
+import { isGitHubMode, isLocalDev, readFile, writeFile, uploadFileAsBase64, deleteFile_, getRawUrl } from './github'
 import { asset } from './paths'
 import { GITHUB_REPO } from './repo'
 import { convertToWebP } from './image'
@@ -116,7 +116,8 @@ export async function uploadFile(file: File): Promise<string> {
 
   const pictureDir = getPictureDir()
 
-  if (isGitHubMode()) {
+  // 本地开发环境始终使用本地 API
+  if (!isLocalDev() && isGitHubMode()) {
     return uploadFileAsBase64(webp.name, dataUrl, `data/${pictureDir}`)
   }
 
@@ -133,7 +134,8 @@ export async function uploadFile(file: File): Promise<string> {
 }
 
 export async function deleteUploadedFile(url: string): Promise<void> {
-  if (isGitHubMode()) {
+  // 本地开发环境始终使用本地 API
+  if (!isLocalDev() && isGitHubMode()) {
     const rawBase = getRawUrl('')
     const repoPath = url.startsWith(rawBase) ? url.slice(rawBase.length) : url.replace(/^https?:\/\/[^/]+/, '')
     try {

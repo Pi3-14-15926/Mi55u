@@ -4,9 +4,9 @@ import toast from 'react-hot-toast'
 import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
 import { TodoItem, fetchData } from '@/lib/data'
-import { isLoggedIn, getCurrentRole } from '@/lib/auth'
+import { isLoggedIn, getCurrentRole, canEdit, canDelete, loginAsGuest } from '@/lib/auth'
 import { loadData, saveData } from '@/lib/storage'
-import LoginModal from '@/components/LoginModal'
+import GitHubLoginModal from '@/components/GitHubLoginModal'
 import ConfirmModal from '@/components/admin/ConfirmModal'
 
 export default function TodoPage() {
@@ -33,7 +33,7 @@ export default function TodoPage() {
   }, [])
 
   const handleAddClick = () => {
-    if (isLoggedIn()) {
+    if (canEdit()) {
       if (!newTitle.trim()) return
       const currentRole = getCurrentRole()
       const todos = currentRole === 'male' ? maleTodos : femaleTodos
@@ -52,7 +52,7 @@ export default function TodoPage() {
   }
 
   const handleToggle = (id: number, role: 'male' | 'female') => {
-    if (!isLoggedIn()) {
+    if (!canEdit()) {
       setShowLogin(true)
       return
     }
@@ -66,7 +66,7 @@ export default function TodoPage() {
   }
 
   const handleDeleteClick = (id: number, role: 'male' | 'female') => {
-    if (isLoggedIn()) {
+    if (canDelete()) {
       setDeleteId(id)
       setDeleteRole(role)
     } else {
@@ -88,7 +88,7 @@ export default function TodoPage() {
   }
 
   const startEdit = (todo: TodoItem, role: 'male' | 'female') => {
-    if (isLoggedIn()) {
+    if (canEdit()) {
       setEditingId(todo.id)
       setEditTitle(todo.title)
     } else {
@@ -297,9 +297,9 @@ export default function TodoPage() {
         )}
       </div>
 
-      <LoginModal
+      <GitHubLoginModal
         open={showLogin}
-        onLogin={handleLogin}
+        onSuccess={handleLogin}
         onCancel={() => setShowLogin(false)}
       />
 

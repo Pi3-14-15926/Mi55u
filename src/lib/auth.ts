@@ -1,4 +1,5 @@
 const AUTH_KEY = 'love_admin_auth'
+const FILES_AUTH_KEY = 'love_files_auth'
 const PWD_KEY = 'love_admin_password'
 const DEFAULT_PASSWORD = 'love2026'
 const SESSION_DURATION = 7 * 24 * 60 * 60 * 1000
@@ -7,7 +8,7 @@ const AUTO_LOGIN_KEY = 'love_admin_auto_login'
 const SAVED_PWD_KEY = 'love_admin_saved_pwd'
 const SAVED_ROLE_KEY = 'love_admin_saved_role'
 
-export type UserRole = 'male' | 'female'
+export type UserRole = 'admin' | 'male' | 'female' | 'guest'
 
 interface AuthState {
   loggedIn: boolean
@@ -21,12 +22,13 @@ function getPassword(): string {
   return localStorage.getItem(PWD_KEY) || DEFAULT_PASSWORD
 }
 
-export function login(password: string, role: UserRole = 'male'): boolean {
+export function login(password: string, role: UserRole = 'admin'): boolean {
+  // 管理后台登录必须验证密码
   if (password !== getPassword()) return false
 
   const state: AuthState = {
     loggedIn: true,
-    username: 'admin',
+    username: role === 'admin' ? 'admin' : role,
     timestamp: Date.now(),
     role: role,
   }
@@ -34,12 +36,55 @@ export function login(password: string, role: UserRole = 'male'): boolean {
   return true
 }
 
+export function loginAsGuest(): void {
+  const state: AuthState = {
+    loggedIn: true,
+    username: 'guest',
+    timestamp: Date.now(),
+    role: 'guest',
+  }
+  localStorage.setItem(AUTH_KEY, JSON.stringify(state))
+}
+
 export function logout(): void {
   localStorage.removeItem(AUTH_KEY)
+  localStorage.removeItem(FILES_AUTH_KEY)
   localStorage.removeItem(AUTO_LOGIN_KEY)
 }
 
+export function logoutFiles(): void {
+  localStorage.removeItem(FILES_AUTH_KEY)
+}
+
 export function isLoggedIn(): boolean {
+  if (typeof window === 'undefined') return false
+
+  // 检查管理后台登录状态
+  const stored = localStorage.getItem(AUTH_KEY)
+  if (stored) {
+    try {
+      const state: AuthState = JSON.parse(stored)
+      if (state.loggedIn && Date.now() - state.timestamp <= SESSION_DURATION) {
+        return true
+      }
+    } catch {}
+  }
+
+  // 检查文件管理登录状态
+  const filesStored = localStorage.getItem(FILES_AUTH_KEY)
+  if (filesStored) {
+    try {
+      const state: AuthState = JSON.parse(filesStored)
+      if (state.loggedIn && Date.now() - state.timestamp <= SESSION_DURATION) {
+        return true
+      }
+    } catch {}
+  }
+
+  return false
+}
+
+export function isAdminLoggedIn(): boolean {
   if (typeof window === 'undefined') return false
 
   const stored = localStorage.getItem(AUTH_KEY)
@@ -49,13 +94,66 @@ export function isLoggedIn(): boolean {
     const state: AuthState = JSON.parse(stored)
     if (!state.loggedIn) return false
     if (Date.now() - state.timestamp > SESSION_DURATION) {
-      logout()
+      localStorage.removeItem(AUTH_KEY)
+      return false
+    }
+    return state.role === 'admin'
+  } catch {
+    return false
+  }
+}
+
+export function isFilesLoggedIn(): boolean {
+  if (typeof window === 'undefined') return false
+
+  const stored = localStorage.getItem(FILES_AUTH_KEY)
+  if (!stored) return false
+
+  try {
+    const state: AuthState = JSON.parse(stored)
+    if (!state.loggedIn) return false
+    if (Date.now() - state.timestamp > SESSION_DURATION) {
+      localStorage.removeItem(FILES_AUTH_KEY)
       return false
     }
     return true
   } catch {
     return false
   }
+}
+
+export function isLoggedInAs(role: UserRole): boolean {
+  if (!isLoggedIn()) return role === 'guest'
+  return getCurrentRole() === role
+}
+
+export function isAdmin(): boolean {
+  return isLoggedInAs('admin')
+}
+
+export function isMale(): boolean {
+  return isLoggedInAs('male')
+}
+
+export function isFemale(): boolean {
+  return isLoggedInAs('female')
+}
+
+export function isGuest(): boolean {
+  return getCurrentRole() === 'guest'
+}
+
+export function canEdit(): boolean {
+  const role = getCurrentRole()
+  return role === 'admin' || role === 'male' || role === 'female'
+}
+
+export function canDelete(): boolean {
+  return canEdit()
+}
+
+export function canDeleteAll(): boolean {
+  return isAdmin()
 }
 
 export function changePassword(oldPassword: string, newPassword: string): boolean {
@@ -66,17 +164,31 @@ export function changePassword(oldPassword: string, newPassword: string): boolea
 }
 
 export function getCurrentRole(): UserRole {
-  if (typeof window === 'undefined') return 'male'
+  if (typeof window === 'undefined') return 'guest'
   
+  // 优先检查管理后台登录状态
   const stored = localStorage.getItem(AUTH_KEY)
-  if (!stored) return 'male'
-  
-  try {
-    const state: AuthState = JSON.parse(stored)
-    return state.role || 'male'
-  } catch {
-    return 'male'
+  if (stored) {
+    try {
+      const state: AuthState = JSON.parse(stored)
+      if (state.loggedIn && Date.now() - state.timestamp <= SESSION_DURATION) {
+        return state.role || 'guest'
+      }
+    } catch {}
   }
+  
+  // 然后检查文件管理登录状态
+  const filesStored = localStorage.getItem(FILES_AUTH_KEY)
+  if (filesStored) {
+    try {
+      const state: AuthState = JSON.parse(filesStored)
+      if (state.loggedIn && Date.now() - state.timestamp <= SESSION_DURATION) {
+        return state.role || 'guest'
+      }
+    } catch {}
+  }
+  
+  return 'guest'
 }
 
 export function isSavePasswordEnabled(): boolean {
@@ -95,8 +207,8 @@ export function getSavedPassword(): string {
 }
 
 export function getSavedRole(): UserRole {
-  if (typeof window === 'undefined') return 'male'
-  return (localStorage.getItem(SAVED_ROLE_KEY) as UserRole) || 'male'
+  if (typeof window === 'undefined') return 'admin'
+  return (localStorage.getItem(SAVED_ROLE_KEY) as UserRole) || 'admin'
 }
 
 export function setSavePassword(enabled: boolean): void {

@@ -6,10 +6,10 @@ import toast from 'react-hot-toast'
 import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
 import { DiaryEntry, Config, fetchData, formatDate, loadFullConfig } from '@/lib/data'
-import { isLoggedIn, getCurrentRole } from '@/lib/auth'
+import { isLoggedIn, getCurrentRole, canEdit, canDelete, loginAsGuest } from '@/lib/auth'
 import { loadData, saveData } from '@/lib/storage'
 import { defaultConfig } from '@/lib/defaultConfig'
-import LoginModal from '@/components/LoginModal'
+import GitHubLoginModal from '@/components/GitHubLoginModal'
 import ConfirmModal from '@/components/admin/ConfirmModal'
 
 export default function DiaryPage() {
@@ -53,7 +53,7 @@ export default function DiaryPage() {
   }
 
   const handleAddClick = () => {
-    if (isLoggedIn()) {
+    if (canEdit()) {
       resetEditor()
       setShowEditor(true)
     } else {
@@ -62,7 +62,7 @@ export default function DiaryPage() {
   }
 
   const handleEditClick = (entry: DiaryEntry) => {
-    if (isLoggedIn()) {
+    if (canEdit()) {
       setEditing(entry)
       setTitle(entry.title)
       setContent(entry.content)
@@ -75,7 +75,7 @@ export default function DiaryPage() {
   }
 
   const handleDeleteClick = (id: number) => {
-    if (isLoggedIn()) {
+    if (canDelete()) {
       setDeleteId(id)
     } else {
       setShowLogin(true)
@@ -186,7 +186,7 @@ export default function DiaryPage() {
                   <div className={`min-w-[280px] max-w-[75%] ${isFemale ? 'items-end' : 'items-start'}`}>
                     <div className={`flex items-center gap-2 mb-1 ${isFemale ? 'justify-end' : 'justify-start'}`}>
                       <span className="text-xs text-love-400">{formatDate(entry.date)}</span>
-                      {isLoggedIn() && (
+                      {canEdit() && (
                         <div className="flex gap-1">
                           <button
                             onClick={() => handleEditClick(entry)}
@@ -229,9 +229,9 @@ export default function DiaryPage() {
         )}
       </div>
 
-      <LoginModal
+      <GitHubLoginModal
         open={showLogin}
-        onLogin={handleLogin}
+        onSuccess={handleLogin}
         onCancel={() => setShowLogin(false)}
       />
 

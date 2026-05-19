@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { isLoggedIn, getCurrentRole, UserRole } from '@/lib/auth'
+import { isLoggedIn, getCurrentRole, UserRole, loginAsGuest } from '@/lib/auth'
 import { isGitHubPages, isGitHubMode, clearGitHubConfig } from '@/lib/github'
 import GitHubLoginModal from './GitHubLoginModal'
 
@@ -28,19 +28,19 @@ export default function FilesLayout({ children }: FilesLayoutProps) {
 
   useEffect(() => {
     // 检查是否已登录
-    if (!isLoggedIn()) {
-      router.replace('/admin')
-      return
-    }
-    
-    setChecked(true)
-    setRole(getCurrentRole())
-    
-    // 检查 GitHub Pages 环境
-    if (isGitHubPages() && !isGitHubMode()) {
+    if (isLoggedIn()) {
+      setChecked(true)
+      setRole(getCurrentRole())
+      
+      // 检查 GitHub Pages 环境
+      if (isGitHubPages() && !isGitHubMode()) {
+        setShowGitHubLogin(true)
+      } else if (isGitHubMode()) {
+        setGithubVerified(true)
+      }
+    } else {
+      // 未登录时，显示 GitHub Token 登录弹窗
       setShowGitHubLogin(true)
-    } else if (isGitHubMode()) {
-      setGithubVerified(true)
     }
   }, [router])
 
@@ -51,6 +51,8 @@ export default function FilesLayout({ children }: FilesLayoutProps) {
   const handleGitHubSuccess = () => {
     setShowGitHubLogin(false)
     setGithubVerified(true)
+    setChecked(true)
+    setRole(getCurrentRole())
   }
 
   const handleGitHubLogout = () => {
@@ -59,9 +61,14 @@ export default function FilesLayout({ children }: FilesLayoutProps) {
     toast.success('已断开 GitHub 连接')
   }
 
-  if (!checked) return null
+  const handleCancel = () => {
+    setShowGitHubLogin(false)
+    // 如果用户取消登录，返回首页
+    router.push('/')
+  }
 
-  // GitHub Pages 模式下，未验证 Token 时显示登录弹窗
+  if (!checked && !showGitHubLogin) return null
+
   const isGitHubEnv = isGitHubPages()
   const needToken = isGitHubEnv && !githubVerified
 
@@ -169,15 +176,17 @@ export default function FilesLayout({ children }: FilesLayoutProps) {
           <Link href="/" className="text-sm no-underline" style={{ color: '#959595' }}>首页</Link>
         </div>
 
-        <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-6">
-          {children}
-        </div>
+        {checked && (
+          <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-6">
+            {children}
+          </div>
+        )}
       </div>
 
       <GitHubLoginModal
         open={showGitHubLogin}
         onSuccess={handleGitHubSuccess}
-        onCancel={() => router.push('/')}
+        onCancel={handleCancel}
       />
     </div>
   )

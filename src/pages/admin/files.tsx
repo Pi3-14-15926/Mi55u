@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import AdminLayout from '@/components/admin/AdminLayout'
 import ConfirmModal from '@/components/admin/ConfirmModal'
-import { isLoggedIn, getCurrentRole } from '@/lib/auth'
+import { isAdminLoggedIn, getCurrentRole } from '@/lib/auth'
 import { loadData, saveData, deleteUploadedFile } from '@/lib/storage'
 import type { Photo } from '@/lib/data'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
@@ -44,7 +44,7 @@ export default function AdminFiles() {
   const [editText, setEditText] = useState('')
 
   useEffect(() => {
-    if (!isLoggedIn()) { router.replace('/admin'); return }
+    if (!isAdminLoggedIn()) { router.replace('/admin'); return }
     Promise.all([
       loadData<Photo[]>('photos.json', 'nan'),
       loadData<Photo[]>('photos.json', 'nv')
