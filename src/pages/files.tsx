@@ -143,11 +143,11 @@ export default function FilesUpload() {
                     ) : (
                       <video src={f.preview} className="w-full aspect-square object-cover" muted />
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity p-2 flex flex-col justify-end">
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity p-2 flex flex-col justify-end">
                       <input type="text" value={f.text} onChange={(e) => updateFile(i, { text: e.target.value })} placeholder="添加描述..." className="text-xs px-2 py-1 rounded bg-white/80 text-gray-700 w-full mb-1" onClick={(e) => e.stopPropagation()} />
                       <input type="date" value={f.date} onChange={(e) => updateFile(i, { date: e.target.value })} className="text-xs px-2 py-1 rounded bg-white/80 text-gray-700 w-full mb-1" onClick={(e) => e.stopPropagation()} />
                     </div>
-                    <button onClick={() => removeFile(i)} className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/40 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-black/60">✕</button>
+                    <button onClick={() => removeFile(i)} className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/40 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity hover:bg-black/60">✕</button>
                     {f.progress === 'uploading' && <div className="absolute inset-0 bg-black/40 flex items-center justify-center"><div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" /></div>}
                     {f.progress === 'done' && <div className="absolute top-2 left-2 w-5 h-5 rounded-full bg-green-400 text-white text-xs flex items-center justify-center">✓</div>}
                     {f.progress === 'error' && <div className="absolute top-2 left-2 w-5 h-5 rounded-full bg-red-400 text-white text-xs flex items-center justify-center">!</div>}
