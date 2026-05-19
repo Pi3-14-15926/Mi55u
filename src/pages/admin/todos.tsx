@@ -36,7 +36,7 @@ export default function AdminTodos() {
     })
   }, [router])
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!newTitle.trim()) return
     const todos = targetRole === 'male' ? maleTodos : femaleTodos
     const setTodos = targetRole === 'male' ? setMaleTodos : setFemaleTodos
@@ -44,18 +44,18 @@ export default function AdminTodos() {
     const allIds = [...maleTodos, ...femaleTodos].map((t) => t.id)
     const newId = allIds.length > 0 ? Math.max(...allIds) + 1 : 1
     const updated = [...todos, { id: newId, title: newTitle.trim(), done: false }]
-    saveData('todos.json', updated, roleDir)
+    await saveData('todos.json', updated, roleDir)
     setTodos(updated)
     setNewTitle('')
     toast.success('已添加')
   }
 
-  const handleToggle = (id: number, role: 'male' | 'female') => {
+  const handleToggle = async (id: number, role: 'male' | 'female') => {
     const todos = role === 'male' ? maleTodos : femaleTodos
     const setTodos = role === 'male' ? setMaleTodos : setFemaleTodos
     const roleDir = role === 'male' ? 'nan' : 'nv'
     const updated = todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t))
-    saveData('todos.json', updated, roleDir)
+    await saveData('todos.json', updated, roleDir)
     setTodos(updated)
   }
 
@@ -63,16 +63,16 @@ export default function AdminTodos() {
     setDeleteId(id)
   }
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteId === null) return
     const maleTodo = maleTodos.find(t => t.id === deleteId)
     if (maleTodo) {
       const updated = maleTodos.filter((t) => t.id !== deleteId)
-      saveData('todos.json', updated, 'nan')
+      await saveData('todos.json', updated, 'nan')
       setMaleTodos(updated)
     } else {
       const updated = femaleTodos.filter((t) => t.id !== deleteId)
-      saveData('todos.json', updated, 'nv')
+      await saveData('todos.json', updated, 'nv')
       setFemaleTodos(updated)
     }
     setDeleteId(null)
@@ -95,11 +95,11 @@ export default function AdminTodos() {
     }
   }
 
-  const confirmBatchDelete = () => {
+  const confirmBatchDelete = async () => {
     const maleUpdated = maleTodos.filter((t) => !selectedIds.has(t.id))
     const femaleUpdated = femaleTodos.filter((t) => !selectedIds.has(t.id))
-    saveData('todos.json', maleUpdated, 'nan')
-    saveData('todos.json', femaleUpdated, 'nv')
+    await saveData('todos.json', maleUpdated, 'nan')
+    await saveData('todos.json', femaleUpdated, 'nv')
     setMaleTodos(maleUpdated)
     setFemaleTodos(femaleUpdated)
     setSelectedIds(new Set())
@@ -112,13 +112,13 @@ export default function AdminTodos() {
     setEditTitle(todo.title)
   }
 
-  const handleEditSave = (id: number, role: 'male' | 'female') => {
+  const handleEditSave = async (id: number, role: 'male' | 'female') => {
     if (!editTitle.trim()) return
     const todos = role === 'male' ? maleTodos : femaleTodos
     const setTodos = role === 'male' ? setMaleTodos : setFemaleTodos
     const roleDir = role === 'male' ? 'nan' : 'nv'
     const updated = todos.map((t) => (t.id === id ? { ...t, title: editTitle.trim() } : t))
-    saveData('todos.json', updated, roleDir)
+    await saveData('todos.json', updated, roleDir)
     setTodos(updated)
     setEditingId(null)
     toast.success('已更新')

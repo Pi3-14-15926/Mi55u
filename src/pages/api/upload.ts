@@ -24,8 +24,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const ext = path.extname(filename)
     const base = path.basename(filename, ext).replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]/g, '_')
-    const ts = Date.now()
-    const safeName = `${ts}-${base}${ext}`
+    const safeName = `${base}${ext}`
     const filePath = path.join(uploadDirPath, safeName)
 
     const match = data.match(/^data:([^;]+);base64,(.+)$/)

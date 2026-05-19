@@ -2,12 +2,20 @@ import { isGitHubMode, isLocalDev, readFile, writeFile, uploadFileAsBase64, dele
 import { asset } from './paths'
 import { GITHUB_REPO } from './repo'
 import { convertToWebP } from './image'
-import { getCurrentRole, getRoleDir, getPictureDir } from './auth'
+import { getRoleDir, getPictureDir } from './auth'
+import type { Photo } from './data'
 
 const _cb = () => '?t=' + Date.now()
 
 const PREFIX = 'love_'
 const API_BASE = '/api/data/'
+
+// 用于批量上传时保证同批次内文件序号递增
+let _uploadSeq = 0
+
+export function resetUploadSeq() {
+  _uploadSeq = 0
+}
 
 export async function loadData<T>(filename: string, roleDir?: string): Promise<T | null> {
   const dir = roleDir || getRoleDir()
@@ -93,11 +101,13 @@ export async function saveData<T>(filename: string, data: T, roleDir?: string): 
       console.warn('GitHub 保存失败:', e)
     }
   } else {
-    fetch(API_BASE + fullPath, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: json,
-    }).catch(() => {})
+    try {
+      await fetch(API_BASE + fullPath, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: json,
+      })
+    } catch {}
   }
 }
 
@@ -115,16 +125,28 @@ export async function uploadFile(file: File): Promise<string> {
   })
 
   const pictureDir = getPictureDir()
+  const roleDir = getRoleDir()
+
+  // 自动生成文件名：角色 + 日期 + 序号
+  const dateStr = pictureDir.split('/').pop()!
+  const parts = dateStr.split('.')
+  const dateKey = `${parts[0]}${parts[1].padStart(2, '0')}${parts[2].padStart(2, '0')}`
+
+  _uploadSeq++
+  const existingPhotos = await loadData<Photo[]>('photos.json', roleDir)
+  const dateHyphen = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`
+  const existingCount = (existingPhotos || []).filter((p) => p.date === dateHyphen).length
+  const filename = `${roleDir}${dateKey}${String(existingCount + _uploadSeq).padStart(2, '0')}.webp`
 
   // 本地开发环境始终使用本地 API
   if (!isLocalDev() && isGitHubMode()) {
-    return uploadFileAsBase64(webp.name, dataUrl, `data/${pictureDir}`)
+    return uploadFileAsBase64(filename, dataUrl, `data/${pictureDir}`)
   }
 
   const res = await fetch(asset('/api/upload/'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filename: webp.name, data: dataUrl, uploadDir: `data/${pictureDir}` }),
+    body: JSON.stringify({ filename, data: dataUrl, uploadDir: `data/${pictureDir}` }),
     signal: AbortSignal.timeout(10000),
   })
   if (!res.ok) {
@@ -150,10 +172,12 @@ export async function deleteUploadedFile(url: string): Promise<void> {
   }
 
   if (url.includes('/data/nan/picture/') || url.includes('/data/nv/picture/') || url.startsWith('/uploads/')) {
-    fetch('/api/delete-file', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url }),
-    }).catch(() => {})
+    try {
+      await fetch('/api/delete-file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      })
+    } catch {}
   }
 }

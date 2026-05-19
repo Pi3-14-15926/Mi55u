@@ -30,21 +30,21 @@ export default function FilesTodos() {
     })
   }, [])
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!newTitle.trim()) return
     const roleDir = myRole === 'male' ? 'nan' : 'nv'
     const newId = myTodos.length > 0 ? Math.max(...myTodos.map((t) => t.id)) + 1 : 1
     const updated = [...myTodos, { id: newId, title: newTitle.trim(), done: false }]
-    saveData('todos.json', updated, roleDir)
+    await saveData('todos.json', updated, roleDir)
     setMyTodos(updated)
     setNewTitle('')
     toast.success('已添加')
   }
 
-  const handleToggle = (id: number) => {
+  const handleToggle = async (id: number) => {
     const roleDir = myRole === 'male' ? 'nan' : 'nv'
     const updated = myTodos.map((t) => (t.id === id ? { ...t, done: !t.done } : t))
-    saveData('todos.json', updated, roleDir)
+    await saveData('todos.json', updated, roleDir)
     setMyTodos(updated)
   }
 
@@ -52,11 +52,11 @@ export default function FilesTodos() {
     setDeleteId(id)
   }
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteId === null) return
     const roleDir = myRole === 'male' ? 'nan' : 'nv'
     const updated = myTodos.filter((t) => t.id !== deleteId)
-    saveData('todos.json', updated, roleDir)
+    await saveData('todos.json', updated, roleDir)
     setMyTodos(updated)
     setDeleteId(null)
     toast.success('已删除')
@@ -78,10 +78,10 @@ export default function FilesTodos() {
     }
   }
 
-  const confirmBatchDelete = () => {
+  const confirmBatchDelete = async () => {
     const roleDir = myRole === 'male' ? 'nan' : 'nv'
     const updated = myTodos.filter((t) => !selectedIds.has(t.id))
-    saveData('todos.json', updated, roleDir)
+    await saveData('todos.json', updated, roleDir)
     setMyTodos(updated)
     setSelectedIds(new Set())
     setBatchDelete(false)
@@ -93,11 +93,11 @@ export default function FilesTodos() {
     setEditTitle(todo.title) 
   }
 
-  const handleEditSave = (id: number) => {
+  const handleEditSave = async (id: number) => {
     if (!editTitle.trim()) return
     const roleDir = myRole === 'male' ? 'nan' : 'nv'
     const updated = myTodos.map((t) => (t.id === id ? { ...t, title: editTitle.trim() } : t))
-    saveData('todos.json', updated, roleDir)
+    await saveData('todos.json', updated, roleDir)
     setMyTodos(updated)
     setEditingId(null)
     toast.success('已更新')

@@ -109,7 +109,7 @@ export default function DiaryPage() {
         const newId = allEntries.length > 0 ? Math.max(...allEntries.map((e) => e.id)) + 1 : 1
         updated = [...entries, { id: newId, date, title: title.trim(), content: content.trim(), role: filesRole }]
       }
-      saveData('diary.json', updated, filesRole === 'male' ? 'nan' : 'nv')
+      await saveData('diary.json', updated, filesRole === 'male' ? 'nan' : 'nv')
       setEntries(updated)
       toast.success(editing ? '日记已更新' : '日记已添加')
       resetEditor()
@@ -117,7 +117,7 @@ export default function DiaryPage() {
     finally { setSaving(false) }
   }
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteId === null) return
     
     const filesRole = getFilesRole()
@@ -133,11 +133,11 @@ export default function DiaryPage() {
     
     if (maleEntry) {
       const updated = maleEntries.filter((e) => e.id !== deleteId)
-      saveData('diary.json', updated, 'nan')
+      await saveData('diary.json', updated, 'nan')
       setMaleEntries(updated)
     } else if (femaleEntry) {
       const updated = femaleEntries.filter((e) => e.id !== deleteId)
-      saveData('diary.json', updated, 'nv')
+      await saveData('diary.json', updated, 'nv')
       setFemaleEntries(updated)
     }
     

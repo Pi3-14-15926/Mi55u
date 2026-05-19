@@ -32,7 +32,7 @@ export default function TodoPage() {
     })
   }, [])
 
-  const handleAddClick = () => {
+  const handleAddClick = async () => {
     if (!isFilesLoggedIn()) { setShowLogin(true); return }
     if (!newTitle.trim()) return
     const filesRole = getFilesRole()
@@ -42,13 +42,13 @@ export default function TodoPage() {
     const allTodos = [...maleTodos, ...femaleTodos]
     const newId = allTodos.length > 0 ? Math.max(...allTodos.map((t) => t.id)) + 1 : 1
     const updated = [...todos, { id: newId, title: newTitle.trim(), done: false }]
-    saveData('todos.json', updated, filesRole === 'male' ? 'nan' : 'nv')
+    await saveData('todos.json', updated, filesRole === 'male' ? 'nan' : 'nv')
     setTodos(updated)
     setNewTitle('')
     toast.success('已添加')
   }
 
-  const handleToggle = (id: number, role: 'male' | 'female') => {
+  const handleToggle = async (id: number, role: 'male' | 'female') => {
     if (!isFilesLoggedIn() || getFilesRole() !== role) {
       setShowLogin(true)
       return
@@ -58,7 +58,7 @@ export default function TodoPage() {
     const setTodos = role === 'male' ? setMaleTodos : setFemaleTodos
     
     const updated = todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t))
-    saveData('todos.json', updated, role === 'male' ? 'nan' : 'nv')
+    await saveData('todos.json', updated, role === 'male' ? 'nan' : 'nv')
     setTodos(updated)
   }
 
@@ -71,7 +71,7 @@ export default function TodoPage() {
     }
   }
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteId === null) return
     if (getFilesRole() !== deleteRole) {
       toast.error('无权删除该目标')
@@ -83,7 +83,7 @@ export default function TodoPage() {
     const setTodos = deleteRole === 'male' ? setMaleTodos : setFemaleTodos
     
     const updated = todos.filter((t) => t.id !== deleteId)
-    saveData('todos.json', updated, deleteRole === 'male' ? 'nan' : 'nv')
+    await saveData('todos.json', updated, deleteRole === 'male' ? 'nan' : 'nv')
     setTodos(updated)
     setDeleteId(null)
     toast.success('已删除')
@@ -98,7 +98,7 @@ export default function TodoPage() {
     }
   }
 
-  const handleEditSave = (id: number, role: 'male' | 'female') => {
+  const handleEditSave = async (id: number, role: 'male' | 'female') => {
     if (!isFilesLoggedIn() || getFilesRole() !== role) { setShowLogin(true); return }
     if (!editTitle.trim()) return
     
@@ -106,7 +106,7 @@ export default function TodoPage() {
     const setTodos = role === 'male' ? setMaleTodos : setFemaleTodos
     
     const updated = todos.map((t) => (t.id === id ? { ...t, title: editTitle.trim() } : t))
-    saveData('todos.json', updated, role === 'male' ? 'nan' : 'nv')
+    await saveData('todos.json', updated, role === 'male' ? 'nan' : 'nv')
     setTodos(updated)
     setEditingId(null)
     toast.success('已更新')

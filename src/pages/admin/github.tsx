@@ -45,7 +45,7 @@ export default function AdminGitHub() {
     })
   }, [router])
 
-  const saveConfig = () => {
+  const saveConfig = async () => {
     if (!ghToken || !ghOwner || !ghRepo) {
       toast.error('请填写完整的 GitHub 配置')
       return
@@ -53,7 +53,7 @@ export default function AdminGitHub() {
     saveGitHubConfig({ token: ghToken, owner: ghOwner, repo: ghRepo, branch: 'main' })
     
     // 保存仓库信息到 shared/github-repo.json（不含 token）
-    saveData('github-repo.json', { owner: ghOwner, repo: ghRepo }, 'shared')
+    await saveData('github-repo.json', { owner: ghOwner, repo: ghRepo }, 'shared')
     setRepoSaved(true)
     
     setActive(true)

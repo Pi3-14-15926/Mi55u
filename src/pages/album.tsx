@@ -6,7 +6,7 @@ import MainLayout from '@/layouts/MainLayout'
 import { Photo, Config, fetchData, formatDate, loadFullConfig } from '@/lib/data'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
 import { isFilesLoggedIn, getFilesRole } from '@/lib/auth'
-import { loadData, saveData, uploadFile, deleteUploadedFile } from '@/lib/storage'
+import { loadData, saveData, uploadFile, deleteUploadedFile, resetUploadSeq } from '@/lib/storage'
 import { defaultConfig } from '@/lib/defaultConfig'
 import GitHubLoginModal from '@/components/GitHubLoginModal'
 import ConfirmModal from '@/components/admin/ConfirmModal'
@@ -88,7 +88,7 @@ export default function AlbumPage() {
     setEditDescription(currentDescription)
   }
 
-  const handleSaveDescription = () => {
+  const handleSaveDescription = async () => {
     if (!editingGrid) return
     const [role, date] = editingGrid.split('-')
     const photos = role === 'male' ? malePhotos : femalePhotos
@@ -101,7 +101,7 @@ export default function AlbumPage() {
       return photo
     })
     
-    saveData('photos.json', updated, role === 'male' ? 'nan' : 'nv')
+    await saveData('photos.json', updated, role === 'male' ? 'nan' : 'nv')
     setPhotos(updated)
     setEditingGrid(null)
     setEditDescription('')
@@ -137,11 +137,11 @@ export default function AlbumPage() {
       
       if (malePhoto) {
         const updated = malePhotos.filter(p => p.id !== deleteId)
-        saveData('photos.json', updated, 'nan')
+        await saveData('photos.json', updated, 'nan')
         setMalePhotos(updated)
       } else {
         const updated = femalePhotos.filter(p => p.id !== deleteId)
-        saveData('photos.json', updated, 'nv')
+        await saveData('photos.json', updated, 'nv')
         setFemalePhotos(updated)
       }
     }
@@ -182,6 +182,7 @@ export default function AlbumPage() {
     if (uploadFiles.length === 0) return
     if (!isFilesLoggedIn()) { setShowLogin(true); return }
     const filesRole = getFilesRole()
+    resetUploadSeq()
     setUploading(true)
     try {
       const existing = filesRole === 'male' ? malePhotos : femalePhotos
@@ -210,7 +211,7 @@ export default function AlbumPage() {
 
       if (uploaded.length > 0) {
         const updated = [...existing, ...uploaded]
-        saveData('photos.json', updated, filesRole === 'male' ? 'nan' : 'nv')
+        await saveData('photos.json', updated, filesRole === 'male' ? 'nan' : 'nv')
         setPhotos(updated)
         toast.success(`成功添加 ${uploaded.length} 张照片`)
       }

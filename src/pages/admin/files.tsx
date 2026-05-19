@@ -49,20 +49,20 @@ export default function AdminFiles() {
     })
   }, [router])
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteId === null) return
     const photo = photos.find((p) => p.id === deleteId)
-    if (photo) deleteUploadedFile(photo.url)
+    if (photo) await deleteUploadedFile(photo.url)
     
     // 从对应角色的数据中删除
     const malePhoto = malePhotos.find((p) => p.id === deleteId)
     if (malePhoto) {
       const updated = malePhotos.filter((p) => p.id !== deleteId)
-      saveData('photos.json', updated, 'nan')
+      await saveData('photos.json', updated, 'nan')
       setMalePhotos(updated)
     } else {
       const updated = femalePhotos.filter((p) => p.id !== deleteId)
-      saveData('photos.json', updated, 'nv')
+      await saveData('photos.json', updated, 'nv')
       setFemalePhotos(updated)
     }
     
@@ -83,7 +83,7 @@ export default function AdminFiles() {
     setEditText(photo.text)
   }
 
-  const saveEdit = () => {
+  const saveEdit = async () => {
     if (editingId === null) return
     
     // 找到照片在哪个角色的数据中
@@ -92,13 +92,13 @@ export default function AdminFiles() {
       const updated = malePhotos.map((p) =>
         p.id === editingId ? { ...p, date: editDate, text: editText } : p
       )
-      saveData('photos.json', updated, 'nan')
+      await saveData('photos.json', updated, 'nan')
       setMalePhotos(updated)
     } else {
       const updated = femalePhotos.map((p) =>
         p.id === editingId ? { ...p, date: editDate, text: editText } : p
       )
-      saveData('photos.json', updated, 'nv')
+      await saveData('photos.json', updated, 'nv')
       setFemalePhotos(updated)
     }
     
@@ -122,16 +122,16 @@ export default function AdminFiles() {
     }
   }
 
-  const confirmBatchDelete = () => {
+  const confirmBatchDelete = async () => {
     const deleted = photos.filter((p) => selectedIds.has(p.id))
-    deleted.forEach((p) => deleteUploadedFile(p.url))
+    for (const p of deleted) await deleteUploadedFile(p.url)
     
     // 从男主和女主的数据中分别删除
     const updatedMale = malePhotos.filter((p) => !selectedIds.has(p.id))
     const updatedFemale = femalePhotos.filter((p) => !selectedIds.has(p.id))
     
-    saveData('photos.json', updatedMale, 'nan')
-    saveData('photos.json', updatedFemale, 'nv')
+    await saveData('photos.json', updatedMale, 'nan')
+    await saveData('photos.json', updatedFemale, 'nv')
     setMalePhotos(updatedMale)
     setFemalePhotos(updatedFemale)
     

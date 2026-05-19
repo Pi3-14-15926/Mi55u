@@ -76,22 +76,22 @@ export default function AdminDiary() {
         if (origRole !== targetRole) {
           // 角色变更：从原角色删除，添加到新角色
           const fromUpdated = origEntries.filter((e) => e.id !== editing.id)
-          saveData('diary.json', fromUpdated, origRoleDir)
+          await saveData('diary.json', fromUpdated, origRoleDir)
           origSetEntries(fromUpdated)
 
           const toUpdated = [...entries, { id: editing.id, date, title: title.trim(), content: content.trim() }]
-          saveData('diary.json', toUpdated, roleDir)
+          await saveData('diary.json', toUpdated, roleDir)
           setEntries(toUpdated)
         } else {
           updated = origEntries.map((e) => e.id === editing.id ? { ...e, title: title.trim(), content: content.trim(), date } : e)
-          saveData('diary.json', updated, origRoleDir)
+          await saveData('diary.json', updated, origRoleDir)
           origSetEntries(updated)
         }
       } else {
         const allIds = [...maleEntries, ...femaleEntries].map((e) => e.id)
         const newId = allIds.length > 0 ? Math.max(...allIds) + 1 : 1
         updated = [...entries, { id: newId, date, title: title.trim(), content: content.trim() }]
-        saveData('diary.json', updated, roleDir)
+        await saveData('diary.json', updated, roleDir)
         setEntries(updated)
       }
       toast.success(editing ? '日记已更新' : '日记已添加')
@@ -104,16 +104,16 @@ export default function AdminDiary() {
     setDeleteId(id)
   }
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteId === null) return
     const maleEntry = maleEntries.find(e => e.id === deleteId)
     if (maleEntry) {
       const updated = maleEntries.filter((e) => e.id !== deleteId)
-      saveData('diary.json', updated, 'nan')
+      await saveData('diary.json', updated, 'nan')
       setMaleEntries(updated)
     } else {
       const updated = femaleEntries.filter((e) => e.id !== deleteId)
-      saveData('diary.json', updated, 'nv')
+      await saveData('diary.json', updated, 'nv')
       setFemaleEntries(updated)
     }
     setDeleteId(null)
@@ -136,11 +136,11 @@ export default function AdminDiary() {
     }
   }
 
-  const confirmBatchDelete = () => {
+  const confirmBatchDelete = async () => {
     const maleUpdated = maleEntries.filter((e) => !selectedIds.has(e.id))
     const femaleUpdated = femaleEntries.filter((e) => !selectedIds.has(e.id))
-    saveData('diary.json', maleUpdated, 'nan')
-    saveData('diary.json', femaleUpdated, 'nv')
+    await saveData('diary.json', maleUpdated, 'nan')
+    await saveData('diary.json', femaleUpdated, 'nv')
     setMaleEntries(maleUpdated)
     setFemaleEntries(femaleUpdated)
     setSelectedIds(new Set())

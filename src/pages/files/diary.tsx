@@ -63,7 +63,7 @@ export default function FilesDiary() {
         const newId = myEntries.length > 0 ? Math.max(...myEntries.map((e) => e.id)) + 1 : 1
         updated = [...myEntries, { id: newId, date, title: title.trim(), content: content.trim() }]
       }
-      saveData('diary.json', updated, roleDir)
+      await saveData('diary.json', updated, roleDir)
       setMyEntries(updated)
       toast.success(editing ? '日记已更新' : '日记已添加')
       resetEditor()
@@ -75,11 +75,11 @@ export default function FilesDiary() {
     setDeleteId(id)
   }
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (deleteId === null) return
     const roleDir = myRole === 'male' ? 'nan' : 'nv'
     const updated = myEntries.filter((e) => e.id !== deleteId)
-    saveData('diary.json', updated, roleDir)
+    await saveData('diary.json', updated, roleDir)
     setMyEntries(updated)
     setDeleteId(null)
     toast.success('已删除')
@@ -101,10 +101,10 @@ export default function FilesDiary() {
     }
   }
 
-  const confirmBatchDelete = () => {
+  const confirmBatchDelete = async () => {
     const roleDir = myRole === 'male' ? 'nan' : 'nv'
     const updated = myEntries.filter((e) => !selectedIds.has(e.id))
-    saveData('diary.json', updated, roleDir)
+    await saveData('diary.json', updated, roleDir)
     setMyEntries(updated)
     setSelectedIds(new Set())
     setBatchDelete(false)

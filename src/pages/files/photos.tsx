@@ -67,11 +67,11 @@ export default function FilesPhotos() {
     
     if (malePhoto) {
       const updated = malePhotos.filter((p) => p.id !== deleteId)
-      saveData('photos.json', updated, 'nan')
+      await saveData('photos.json', updated, 'nan')
       setMalePhotos(updated)
     } else {
       const updated = femalePhotos.filter((p) => p.id !== deleteId)
-      saveData('photos.json', updated, 'nv')
+      await saveData('photos.json', updated, 'nv')
       setFemalePhotos(updated)
     }
     
@@ -92,7 +92,7 @@ export default function FilesPhotos() {
     setEditText(photo.text)
   }
 
-  const saveEdit = () => {
+  const saveEdit = async () => {
     if (editingId === null) return
     
     const malePhoto = malePhotos.find((p) => p.id === editingId)
@@ -100,13 +100,13 @@ export default function FilesPhotos() {
       const updated = malePhotos.map((p) =>
         p.id === editingId ? { ...p, date: editDate, text: editText } : p
       )
-      saveData('photos.json', updated, 'nan')
+      await saveData('photos.json', updated, 'nan')
       setMalePhotos(updated)
     } else {
       const updated = femalePhotos.map((p) =>
         p.id === editingId ? { ...p, date: editDate, text: editText } : p
       )
-      saveData('photos.json', updated, 'nv')
+      await saveData('photos.json', updated, 'nv')
       setFemalePhotos(updated)
     }
     
@@ -144,8 +144,8 @@ export default function FilesPhotos() {
     const updatedMale = malePhotos.filter((p) => !selectedIds.has(p.id))
     const updatedFemale = femalePhotos.filter((p) => !selectedIds.has(p.id))
     
-    saveData('photos.json', updatedMale, 'nan')
-    saveData('photos.json', updatedFemale, 'nv')
+    await saveData('photos.json', updatedMale, 'nan')
+    await saveData('photos.json', updatedFemale, 'nv')
     setMalePhotos(updatedMale)
     setFemalePhotos(updatedFemale)
     

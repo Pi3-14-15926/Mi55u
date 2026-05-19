@@ -46,21 +46,21 @@ export default function AdminUsers() {
     })
   }
 
-  const saveMaleProfile = () => {
+  const saveMaleProfile = async () => {
     const profile: UserProfile = {
       name: config.male.name,
       avatar: config.male.avatar
     }
-    saveData('profile.json', profile, 'nan')
+    await saveData('profile.json', profile, 'nan')
     toast.success('男主信息已保存')
   }
 
-  const saveFemaleProfile = () => {
+  const saveFemaleProfile = async () => {
     const profile: UserProfile = {
       name: config.female.name,
       avatar: config.female.avatar
     }
-    saveData('profile.json', profile, 'nv')
+    await saveData('profile.json', profile, 'nv')
     toast.success('女主信息已保存')
   }
 

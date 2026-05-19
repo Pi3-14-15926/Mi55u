@@ -64,12 +64,12 @@ export default function AdminSettings() {
     })
   }, [router])
 
-  const saveConfig = () => {
+  const saveConfig = async () => {
     // 保存到 config.json
-    saveData('config.json', form)
+    await saveData('config.json', form)
 
     // 保存日期设置到 shared/site.json（保持兼容性）
-    saveData('site.json', {
+    await saveData('site.json', {
       meetDate: form.meetDate,
       loveDate: form.loveDate,
       showMeetCount: form.showMeetCount,

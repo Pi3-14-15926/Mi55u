@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import FilesLayout from '@/components/FilesLayout'
 import { getFilesRole, getCurrentRole } from '@/lib/auth'
-import { loadData, saveData, uploadFile } from '@/lib/storage'
+import { loadData, saveData, uploadFile, resetUploadSeq } from '@/lib/storage'
 import type { Photo } from '@/lib/data'
 
 interface UploadFile {
@@ -60,6 +60,7 @@ export default function FilesUpload() {
     if (toUpload.length === 0) { toast('没有待上传的文件'); return }
 
     setUploading(true)
+    resetUploadSeq()
     try {
       const filesRole = getFilesRole()
       const currentRole = getCurrentRole()
@@ -99,7 +100,7 @@ export default function FilesUpload() {
 
       if (uploaded.length > 0) {
         try {
-          saveData('photos.json', [...photos, ...uploaded], roleDir)
+          await saveData('photos.json', [...photos, ...uploaded], roleDir)
         } catch (e) {
           console.warn('saveData failed:', e)
         }

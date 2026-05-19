@@ -46,7 +46,7 @@ export default function AdminInfo() {
     })
   }, [router])
 
-  const saveConfig = () => {
+  const saveConfig = async () => {
     if (!form.meetDate || !form.loveDate) {
       toast.error('请填写日期'); return
     }
@@ -58,7 +58,7 @@ export default function AdminInfo() {
       showMeetCount: form.showMeetCount,
       showLoveCount: form.showLoveCount,
     }
-    saveData('site.json', siteData, 'shared')
+    await saveData('site.json', siteData, 'shared')
     toast.success('日期设置已保存')
   }
 
