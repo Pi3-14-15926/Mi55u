@@ -121,7 +121,7 @@ export default function AdminUpload() {
 
         <div className="card mb-4">
           <div className="flex items-center gap-3 mb-4">
-            <input type="date" value={defaultDate} onChange={(e) => { setDefaultDate(e.target.value); setFiles((prev) => prev.map((f) => ({ ...f, date: e.target.value }))) }} className="input-field text-sm flex-1" />
+            <input type="date" value={defaultDate} onChange={(e) => setDefaultDate(e.target.value)} className="input-field text-sm flex-1" />
           </div>
           <label className="btn inline-flex items-center gap-2 cursor-pointer">
             <span>选择文件</span>

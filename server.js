@@ -148,7 +148,7 @@ ${entries}
       if (!filename || !data) return json({ error: 'missing filename or data' }, 400);
       const ext = path.extname(filename);
       const base = path.basename(filename, ext).replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]/g, '_');
-      const safeName = Date.now() + '-' + base + ext;
+      const safeName = base + ext;
       const uploadPath = uploadDir || 'data/uploads';
       const uploadDirPath = path.join(ROOT, 'public', uploadPath);
       if (!fs.existsSync(uploadDirPath)) fs.mkdirSync(uploadDirPath, { recursive: true });
