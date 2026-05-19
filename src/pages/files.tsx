@@ -82,7 +82,7 @@ export default function FilesUpload() {
         updateFile(i, { progress: 'uploading' })
 
         try {
-          const url = await uploadFile(f.file)
+          const url = await uploadFile(f.file, f.date)
           updateFile(i, { progress: 'done', url })
 
           uploaded.push({

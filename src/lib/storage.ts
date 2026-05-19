@@ -115,7 +115,7 @@ export async function saveSharedData<T>(filename: string, data: T): Promise<void
   return saveData<T>(filename, data, 'shared')
 }
 
-export async function uploadFile(file: File): Promise<string> {
+export async function uploadFile(file: File, photoDate?: string): Promise<string> {
   const webp = await convertToWebP(file)
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
@@ -124,13 +124,21 @@ export async function uploadFile(file: File): Promise<string> {
     reader.readAsDataURL(webp)
   })
 
-  const pictureDir = getPictureDir()
   const roleDir = getRoleDir()
 
-  // 自动生成文件名：角色 + 日期 + 序号
-  const dateStr = pictureDir.split('/').pop()!
-  const parts = dateStr.split('.')
-  const dateKey = `${parts[0]}${parts[1].padStart(2, '0')}${parts[2].padStart(2, '0')}`
+  // 根据照片日期构建目录和文件名，格式：2026.04.29（零填充）
+  let pictureDir: string
+  let dateKey: string
+  if (photoDate) {
+    const [y, m, d] = photoDate.split('-')
+    pictureDir = `${roleDir}/picture/${y}.${m}.${d}`
+    dateKey = `${y}${m}${d}`
+  } else {
+    pictureDir = getPictureDir()
+    const parts = pictureDir.split('/').pop()!.split('.')
+    dateKey = `${parts[0]}${parts[1].padStart(2, '0')}${parts[2].padStart(2, '0')}`
+    pictureDir = `${roleDir}/picture/${parts[0]}.${parts[1].padStart(2, '0')}.${parts[2].padStart(2, '0')}`
+  }
 
   _uploadSeq++
   const existingPhotos = await loadData<Photo[]>('photos.json', roleDir)

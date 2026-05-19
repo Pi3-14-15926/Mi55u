@@ -194,7 +194,7 @@ export default function AlbumPage() {
 
       for (const item of uploadFiles) {
         try {
-          const url = await uploadFile(item.file)
+          const url = await uploadFile(item.file, item.date)
           uploaded.push({
             id: nextId++,
             date: item.date,
