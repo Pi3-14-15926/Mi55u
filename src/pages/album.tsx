@@ -19,6 +19,7 @@ export default function AlbumPage() {
   const [showLogin, setShowLogin] = useState(false)
   const [deleteId, setDeleteId] = useState<number | null>(null)
   const [showUpload, setShowUpload] = useState(false)
+  const [sortAsc, setSortAsc] = useState(false)
   const [uploadFiles, setUploadFiles] = useState<{ file: File; date: string; text: string }[]>([])
   const [uploading, setUploading] = useState(false)
   const [showWall, setShowWall] = useState<string | null>(null)
@@ -233,7 +234,7 @@ export default function AlbumPage() {
 
   const maleGrouped = groupByDate(malePhotos)
   const femaleGrouped = groupByDate(femalePhotos)
-  const allDates = Array.from(new Set([...Object.keys(maleGrouped), ...Object.keys(femaleGrouped)])).sort((a, b) => b.localeCompare(a))
+  const allDates = Array.from(new Set([...Object.keys(maleGrouped), ...Object.keys(femaleGrouped)])).sort((a, b) => sortAsc ? a.localeCompare(b) : b.localeCompare(a))
 
   // 构建四宫格数据
   const allGrids: { date: string; role: 'male' | 'female'; photos: Photo[]; description: string }[] = []
@@ -280,6 +281,17 @@ export default function AlbumPage() {
               + 添加照片
             </button>
           )}
+          <div className="flex justify-center mt-4">
+            <button
+              onClick={() => setSortAsc(!sortAsc)}
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs tag hover:bg-love-100 transition-colors"
+            >
+              <svg className={`w-3.5 h-3.5 transition-transform ${sortAsc ? '' : 'rotate-180'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M12 5v14M5 12l7-7 7 7"/>
+              </svg>
+              {sortAsc ? '从早到晚' : '从晚到早'}
+            </button>
+          </div>
         </div>
 
         {allGrids.length === 0 ? (
