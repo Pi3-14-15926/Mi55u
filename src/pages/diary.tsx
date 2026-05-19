@@ -26,6 +26,8 @@ export default function DiaryPage() {
   const [saving, setSaving] = useState(false)
   const [deleteId, setDeleteId] = useState<number | null>(null)
   const [config, setConfig] = useState<Config>(defaultConfig as Config)
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set())
+  const [sortAsc, setSortAsc] = useState(false)
 
   useEffect(() => {
     loadFullConfig().then((cfg) => {
@@ -155,9 +157,9 @@ export default function DiaryPage() {
     )
   }
 
-  // 合并并排序所有日记
+  // 合并并按日期排列
   const allEntries = [...maleEntries.map(e => ({ ...e, role: 'male' as const })), ...femaleEntries.map(e => ({ ...e, role: 'female' as const }))]
-  const sorted = allEntries.sort((a, b) => b.id - a.id)
+  const sorted = allEntries.sort((a, b) => sortAsc ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date))
 
   return (
     <MainLayout>
@@ -172,6 +174,17 @@ export default function DiaryPage() {
               + 写日记
             </button>
           )}
+          <div className="flex justify-center mt-4">
+            <button
+              onClick={() => setSortAsc(!sortAsc)}
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs tag hover:bg-love-100 transition-colors"
+            >
+              <svg className={`w-3.5 h-3.5 transition-transform ${sortAsc ? '' : 'rotate-180'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M12 5v14M5 12l7-7 7 7"/>
+              </svg>
+              {sortAsc ? '从早到晚' : '从晚到早'}
+            </button>
+          </div>
         </div>
 
         {sorted.length === 0 ? (
@@ -228,11 +241,26 @@ export default function DiaryPage() {
                       <h2 className="font-bold mb-1" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333', fontSize: '0.95rem' }}>
                         {entry.title}
                       </h2>
-                      <div className="leading-relaxed" style={{ fontSize: '0.95rem', color: '#333' }}>
+                      <div
+                        className={`leading-relaxed ${expandedIds.has(entry.id) ? '' : 'line-clamp-3'}`}
+                        style={{ fontSize: '0.95rem', color: '#333' }}>
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>
                           {entry.content}
                         </ReactMarkdown>
                       </div>
+                      {entry.content.length > 120 && (
+                        <button
+                          onClick={() => setExpandedIds(prev => {
+                            const next = new Set(prev)
+                            if (next.has(entry.id)) next.delete(entry.id)
+                            else next.add(entry.id)
+                            return next
+                          })}
+                          className="text-love-500 text-xs mt-1 hover:underline"
+                        >
+                          {expandedIds.has(entry.id) ? '收起' : '展开全文'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </motion.div>
