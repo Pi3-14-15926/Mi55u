@@ -1,4 +1,4 @@
-import { isGitHubMode, isLocalDev, readFile, writeFile, uploadFileAsBase64, deleteFile_, getRawUrl } from './github'
+import { isGitHubMode, isLocalDev, isGitHubPages, readFile, writeFile, uploadFileAsBase64, deleteFile_, getRawUrl } from './github'
 import { asset } from './paths'
 import { GITHUB_REPO } from './repo'
 import { convertToWebP } from './image'
@@ -21,15 +21,17 @@ export async function loadData<T>(filename: string, roleDir?: string): Promise<T
   const dir = roleDir || getRoleDir()
   const fullPath = `${dir}/${filename}`
   
-  // 1. Try local API (dev/production server mode)
-  try {
-    const res = await fetch(API_BASE + fullPath + _cb(), { signal: AbortSignal.timeout(2000) })
-    if (res.ok) {
-      const data = await res.json()
-      try { if (data !== null) localStorage.setItem(PREFIX + fullPath, JSON.stringify(data)) } catch {}
-      return data as T
-    }
-  } catch {}
+  // 1. Try local API - GitHub Pages 无后端 API，跳过
+  if (!isGitHubPages()) {
+    try {
+      const res = await fetch(API_BASE + fullPath + _cb(), { signal: AbortSignal.timeout(2000) })
+      if (res.ok) {
+        const data = await res.json()
+        try { if (data !== null) localStorage.setItem(PREFIX + fullPath, JSON.stringify(data)) } catch {}
+        return data as T
+      }
+    } catch {}
+  }
 
   // 2. GitHub API mode
   if (isGitHubMode()) {

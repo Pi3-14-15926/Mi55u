@@ -125,7 +125,7 @@ export async function uploadFileAsBase64(filename: string, dataUrl: string, uplo
   const idx = dataUrl.indexOf(marker)
   if (idx === -1) throw new Error('无效的 data URL')
   const b64 = dataUrl.slice(idx + marker.length)
-  const safe = Date.now() + '-' + filename.replace(/[^a-zA-Z0-9\u4e00-\u9fff._-]/g, '_')
+  const safe = filename.replace(/[^a-zA-Z0-9\u4e00-\u9fff._-]/g, '_')
   const repoPath = `public/${uploadDir}/${safe}`
   const c = getGitHubConfig()
   const existing = await readFile(repoPath)

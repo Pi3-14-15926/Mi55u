@@ -1,6 +1,7 @@
 import { asset } from './paths'
 import { GITHUB_REPO } from './repo'
 import { loadData } from './storage'
+import { isGitHubPages } from './github'
 
 const _cb = () => '?t=' + Date.now()
 
@@ -133,15 +134,17 @@ export function formatDate(dateStr: string): string {
 export async function fetchData<T>(path: string): Promise<T | null> {
   const filename = path.replace('/data/', '')
 
-  // Try server API first
-  try {
-    const res = await fetch('/api/data/' + filename + _cb(), { signal: AbortSignal.timeout(2000) })
-    if (res.ok) {
-      const data = await res.json()
-      try { if (data !== null) localStorage.setItem('love_' + filename, JSON.stringify(data)) } catch {}
-      return data as T
-    }
-  } catch {}
+  // Try server API first - GitHub Pages 无后端 API，跳过
+  if (!isGitHubPages()) {
+    try {
+      const res = await fetch('/api/data/' + filename + _cb(), { signal: AbortSignal.timeout(2000) })
+      if (res.ok) {
+        const data = await res.json()
+        try { if (data !== null) localStorage.setItem('love_' + filename, JSON.stringify(data)) } catch {}
+        return data as T
+      }
+    } catch {}
+  }
 
   // Fallback: public GitHub raw URL（绕过 CDN 缓存，对所有访客生效）
   if (GITHUB_REPO) {
