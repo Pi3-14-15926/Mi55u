@@ -5,18 +5,17 @@ import remarkGfm from 'remark-gfm'
 import toast from 'react-hot-toast'
 import FilesLayout from '@/components/FilesLayout'
 import ConfirmModal from '@/components/admin/ConfirmModal'
-import { getCurrentRole } from '@/lib/auth'
+import { getFilesRole, getCurrentRole } from '@/lib/auth'
 import { loadData, saveData } from '@/lib/storage'
 import type { DiaryEntry } from '@/lib/data'
 
 export default function FilesDiary() {
-  const [maleEntries, setMaleEntries] = useState<DiaryEntry[]>([])
-  const [femaleEntries, setFemaleEntries] = useState<DiaryEntry[]>([])
+  const [myEntries, setMyEntries] = useState<DiaryEntry[]>([])
+  const [myRole, setMyRole] = useState<'male' | 'female'>('male')
   const [showEditor, setShowEditor] = useState(false)
   const [editing, setEditing] = useState<DiaryEntry | null>(null)
   const [title, setTitle] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
-  const [deleteRole, setDeleteRole] = useState<'male' | 'female'>('male')
   const [content, setContent] = useState('')
   const [date, setDate] = useState('')
   const [preview, setPreview] = useState(false)
@@ -24,16 +23,17 @@ export default function FilesDiary() {
   const [batchDelete, setBatchDelete] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
 
-  const entries = [...maleEntries.map(e => ({ ...e, role: 'male' as const })), ...femaleEntries.map(e => ({ ...e, role: 'female' as const }))]
+  const entries = myEntries.map(e => ({ ...e, role: myRole }))
 
   useEffect(() => {
     setDate(new Date().toISOString().split('T')[0])
-    Promise.all([
-      loadData<DiaryEntry[]>('diary.json', 'nan'),
-      loadData<DiaryEntry[]>('diary.json', 'nv')
-    ]).then(([maleData, femaleData]) => {
-      setMaleEntries(maleData || [])
-      setFemaleEntries(femaleData || [])
+    const filesRole = getFilesRole()
+    const currentRole = getCurrentRole()
+    const effectiveRole = filesRole !== 'guest' ? filesRole : currentRole
+    const roleDir = effectiveRole === 'male' ? 'nan' : 'nv'
+    setMyRole(effectiveRole === 'male' ? 'male' : 'female')
+    loadData<DiaryEntry[]>('diary.json', roleDir).then((data) => {
+      setMyEntries(data || [])
     })
   }, [])
 
@@ -54,39 +54,33 @@ export default function FilesDiary() {
     if (!content.trim()) { toast.error('请输入内容'); return }
     setSaving(true)
     try {
-      const currentRole = getCurrentRole()
-      const entries = currentRole === 'male' ? maleEntries : femaleEntries
-      const setEntries = currentRole === 'male' ? setMaleEntries : setFemaleEntries
-      const roleDir = currentRole === 'male' ? 'nan' : 'nv'
+      const roleDir = myRole === 'male' ? 'nan' : 'nv'
       
       let updated: DiaryEntry[]
       if (editing) {
-        updated = entries.map((e) => e.id === editing.id ? { ...e, title: title.trim(), content: content.trim(), date } : e)
+        updated = myEntries.map((e) => e.id === editing.id ? { ...e, title: title.trim(), content: content.trim(), date } : e)
       } else {
-        const allEntries = [...maleEntries, ...femaleEntries]
-        const newId = allEntries.length > 0 ? Math.max(...allEntries.map((e) => e.id)) + 1 : 1
-        updated = [...entries, { id: newId, date, title: title.trim(), content: content.trim() }]
+        const newId = myEntries.length > 0 ? Math.max(...myEntries.map((e) => e.id)) + 1 : 1
+        updated = [...myEntries, { id: newId, date, title: title.trim(), content: content.trim() }]
       }
       saveData('diary.json', updated, roleDir)
-      setEntries(updated)
+      setMyEntries(updated)
       toast.success(editing ? '日记已更新' : '日记已添加')
       resetEditor()
     } catch { toast.error('保存失败') }
     finally { setSaving(false) }
   }
 
-  const handleDelete = (id: number, role: 'male' | 'female') => {
+  const handleDelete = (id: number) => {
     setDeleteId(id)
-    setDeleteRole(role)
   }
 
   const confirmDelete = () => {
     if (deleteId === null) return
-    const entries = deleteRole === 'male' ? maleEntries : femaleEntries
-    const setEntries = deleteRole === 'male' ? setMaleEntries : setFemaleEntries
-    const updated = entries.filter((e) => e.id !== deleteId)
-    saveData('diary.json', updated, deleteRole === 'male' ? 'nan' : 'nv')
-    setEntries(updated)
+    const roleDir = myRole === 'male' ? 'nan' : 'nv'
+    const updated = myEntries.filter((e) => e.id !== deleteId)
+    saveData('diary.json', updated, roleDir)
+    setMyEntries(updated)
     setDeleteId(null)
     toast.success('已删除')
   }
@@ -108,12 +102,10 @@ export default function FilesDiary() {
   }
 
   const confirmBatchDelete = () => {
-    const updatedMale = maleEntries.filter((e) => !selectedIds.has(e.id))
-    const updatedFemale = femaleEntries.filter((e) => !selectedIds.has(e.id))
-    saveData('diary.json', updatedMale, 'nan')
-    saveData('diary.json', updatedFemale, 'nv')
-    setMaleEntries(updatedMale)
-    setFemaleEntries(updatedFemale)
+    const roleDir = myRole === 'male' ? 'nan' : 'nv'
+    const updated = myEntries.filter((e) => !selectedIds.has(e.id))
+    saveData('diary.json', updated, roleDir)
+    setMyEntries(updated)
     setSelectedIds(new Set())
     setBatchDelete(false)
     toast.success(`已删除 ${selectedIds.size} 篇日记`)
@@ -202,12 +194,6 @@ export default function FilesDiary() {
                     />
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs px-2 py-0.5 rounded-full" style={{ 
-                          background: entry.role === 'male' ? '#e3f2fd' : '#fce4ec',
-                          color: entry.role === 'male' ? '#1976d2' : '#c2185b'
-                        }}>
-                          {entry.role === 'male' ? '男主' : '女主'}
-                        </span>
                         <span className="text-xs" style={{ color: '#959595' }}>{entry.date}</span>
                       </div>
                       <h3 className="font-bold" style={{ color: '#333', fontFamily: "'Noto Serif SC', serif" }}>{entry.title}</h3>
@@ -215,7 +201,7 @@ export default function FilesDiary() {
                     </div>
                     <div className="flex gap-1 ml-3">
                       <button onClick={() => openEdit(entry)} className="px-3 py-1 text-xs rounded-full tag hover:bg-love-100 transition-colors">编辑</button>
-                      <button onClick={() => handleDelete(entry.id, entry.role)} className="px-3 py-1 text-xs rounded-full" style={{ background: '#fff0f0', color: '#fa5c7c' }}>删除</button>
+                      <button onClick={() => handleDelete(entry.id)} className="px-3 py-1 text-xs rounded-full" style={{ background: '#fff0f0', color: '#fa5c7c' }}>删除</button>
                     </div>
                   </div>
                 </motion.div>

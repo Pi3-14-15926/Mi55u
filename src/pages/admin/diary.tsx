@@ -12,7 +12,8 @@ import type { DiaryEntry } from '@/lib/data'
 
 export default function AdminDiary() {
   const router = useRouter()
-  const [entries, setEntries] = useState<DiaryEntry[]>([])
+  const [maleEntries, setMaleEntries] = useState<DiaryEntry[]>([])
+  const [femaleEntries, setFemaleEntries] = useState<DiaryEntry[]>([])
   const [showEditor, setShowEditor] = useState(false)
   const [editing, setEditing] = useState<DiaryEntry | null>(null)
   const [title, setTitle] = useState('')
@@ -23,11 +24,23 @@ export default function AdminDiary() {
   const [saving, setSaving] = useState(false)
   const [batchDelete, setBatchDelete] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
+  const [targetRole, setTargetRole] = useState<'male' | 'female'>('male')
+
+  const allEntries = [
+    ...maleEntries.map(e => ({ ...e, role: 'male' as const })),
+    ...femaleEntries.map(e => ({ ...e, role: 'female' as const })),
+  ]
 
   useEffect(() => {
     if (!isLoggedIn()) { router.replace('/admin'); return }
     setDate(new Date().toISOString().split('T')[0])
-    loadData<DiaryEntry[]>('diary.json').then((data) => setEntries(data || []))
+    Promise.all([
+      loadData<DiaryEntry[]>('diary.json', 'nan'),
+      loadData<DiaryEntry[]>('diary.json', 'nv')
+    ]).then(([maleData, femaleData]) => {
+      setMaleEntries(maleData || [])
+      setFemaleEntries(femaleData || [])
+    })
   }, [router])
 
   const resetEditor = () => {
@@ -37,9 +50,10 @@ export default function AdminDiary() {
 
   const openNew = () => { resetEditor(); setShowEditor(true) }
 
-  const openEdit = (entry: DiaryEntry) => {
+  const openEdit = (entry: DiaryEntry & { role?: string }) => {
     setEditing(entry); setTitle(entry.title); setContent(entry.content)
     setDate(entry.date); setPreview(false); setShowEditor(true)
+    setTargetRole((entry.role || 'male') as 'male' | 'female')
   }
 
   const handleSave = async () => {
@@ -47,15 +61,39 @@ export default function AdminDiary() {
     if (!content.trim()) { toast.error('请输入内容'); return }
     setSaving(true)
     try {
+      const entries = targetRole === 'male' ? maleEntries : femaleEntries
+      const setEntries = targetRole === 'male' ? setMaleEntries : setFemaleEntries
+      const roleDir = targetRole === 'male' ? 'nan' : 'nv'
+
       let updated: DiaryEntry[]
       if (editing) {
-        updated = entries.map((e) => e.id === editing.id ? { ...e, title: title.trim(), content: content.trim(), date } : e)
+        // 从原角色数据中编辑
+        const origRole = maleEntries.find(e => e.id === editing.id) ? 'male' : 'female'
+        const origEntries = origRole === 'male' ? maleEntries : femaleEntries
+        const origSetEntries = origRole === 'male' ? setMaleEntries : setFemaleEntries
+        const origRoleDir = origRole === 'male' ? 'nan' : 'nv'
+
+        if (origRole !== targetRole) {
+          // 角色变更：从原角色删除，添加到新角色
+          const fromUpdated = origEntries.filter((e) => e.id !== editing.id)
+          saveData('diary.json', fromUpdated, origRoleDir)
+          origSetEntries(fromUpdated)
+
+          const toUpdated = [...entries, { id: editing.id, date, title: title.trim(), content: content.trim() }]
+          saveData('diary.json', toUpdated, roleDir)
+          setEntries(toUpdated)
+        } else {
+          updated = origEntries.map((e) => e.id === editing.id ? { ...e, title: title.trim(), content: content.trim(), date } : e)
+          saveData('diary.json', updated, origRoleDir)
+          origSetEntries(updated)
+        }
       } else {
-        const newId = entries.length > 0 ? Math.max(...entries.map((e) => e.id)) + 1 : 1
+        const allIds = [...maleEntries, ...femaleEntries].map((e) => e.id)
+        const newId = allIds.length > 0 ? Math.max(...allIds) + 1 : 1
         updated = [...entries, { id: newId, date, title: title.trim(), content: content.trim() }]
+        saveData('diary.json', updated, roleDir)
+        setEntries(updated)
       }
-      saveData('diary.json', updated)
-      setEntries(updated)
       toast.success(editing ? '日记已更新' : '日记已添加')
       resetEditor()
     } catch { toast.error('保存失败') }
@@ -68,9 +106,16 @@ export default function AdminDiary() {
 
   const confirmDelete = () => {
     if (deleteId === null) return
-    const updated = entries.filter((e) => e.id !== deleteId)
-    saveData('diary.json', updated)
-    setEntries(updated)
+    const maleEntry = maleEntries.find(e => e.id === deleteId)
+    if (maleEntry) {
+      const updated = maleEntries.filter((e) => e.id !== deleteId)
+      saveData('diary.json', updated, 'nan')
+      setMaleEntries(updated)
+    } else {
+      const updated = femaleEntries.filter((e) => e.id !== deleteId)
+      saveData('diary.json', updated, 'nv')
+      setFemaleEntries(updated)
+    }
     setDeleteId(null)
     toast.success('已删除')
   }
@@ -84,23 +129,26 @@ export default function AdminDiary() {
   }
 
   const selectAll = () => {
-    if (selectedIds.size === entries.length) {
+    if (selectedIds.size === allEntries.length) {
       setSelectedIds(new Set())
     } else {
-      setSelectedIds(new Set(entries.map((e) => e.id)))
+      setSelectedIds(new Set(allEntries.map((e) => e.id)))
     }
   }
 
   const confirmBatchDelete = () => {
-    const updated = entries.filter((e) => !selectedIds.has(e.id))
-    saveData('diary.json', updated)
-    setEntries(updated)
+    const maleUpdated = maleEntries.filter((e) => !selectedIds.has(e.id))
+    const femaleUpdated = femaleEntries.filter((e) => !selectedIds.has(e.id))
+    saveData('diary.json', maleUpdated, 'nan')
+    saveData('diary.json', femaleUpdated, 'nv')
+    setMaleEntries(maleUpdated)
+    setFemaleEntries(femaleUpdated)
     setSelectedIds(new Set())
     setBatchDelete(false)
     toast.success(`已删除 ${selectedIds.size} 篇日记`)
   }
 
-  const sorted = [...entries].sort((a, b) => b.id - a.id)
+  const sorted = [...allEntries].sort((a, b) => b.id - a.id)
 
   return (
     <AdminLayout>
@@ -118,6 +166,33 @@ export default function AdminDiary() {
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="card mb-6 overflow-hidden">
               <h2 className="font-bold mb-4" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>{editing ? '编辑日记' : '写日记'}</h2>
               <div className="space-y-3">
+                <div className="flex gap-2 items-center">
+                  <label className="text-sm" style={{ color: '#959595' }}>归属：</label>
+                  <div className="flex rounded-lg overflow-hidden border border-gray-200">
+                    <button
+                      type="button"
+                      onClick={() => setTargetRole('male')}
+                      className="px-3 py-1 text-xs font-medium transition-colors"
+                      style={{
+                        background: targetRole === 'male' ? '#000' : '#fff',
+                        color: targetRole === 'male' ? '#fff' : '#666',
+                      }}
+                    >
+                      男主
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTargetRole('female')}
+                      className="px-3 py-1 text-xs font-medium transition-colors"
+                      style={{
+                        background: targetRole === 'female' ? '#000' : '#fff',
+                        color: targetRole === 'female' ? '#fff' : '#666',
+                      }}
+                    >
+                      女主
+                    </button>
+                  </div>
+                </div>
                 <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="标题" className="input-field" />
                 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input-field" />
                 <div className="flex items-center gap-2 mb-2">
@@ -150,11 +225,11 @@ export default function AdminDiary() {
                   onClick={selectAll} 
                   className="text-sm px-3 py-1.5 rounded transition-colors"
                   style={{ 
-                    background: selectedIds.size === entries.length && entries.length > 0 ? '#4caf50' : '#f5f5f5',
-                    color: selectedIds.size === entries.length && entries.length > 0 ? '#fff' : '#959595'
+                    background: selectedIds.size === sorted.length && sorted.length > 0 ? '#4caf50' : '#f5f5f5',
+                    color: selectedIds.size === sorted.length && sorted.length > 0 ? '#fff' : '#959595'
                   }}
                 >
-                  {selectedIds.size === entries.length && entries.length > 0 ? '取消全选' : '全选'}
+                  {selectedIds.size === sorted.length && sorted.length > 0 ? '取消全选' : '全选'}
                 </button>
               </div>
               <div className="flex items-center gap-3">
@@ -173,7 +248,7 @@ export default function AdminDiary() {
             </div>
             <div className="space-y-3">
               {sorted.map((entry) => (
-                <motion.div key={entry.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="card" style={{ padding: '1.2rem 1.5rem' }}>
+                <motion.div key={`${entry.role}-${entry.id}`} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="card" style={{ padding: '1.2rem 1.5rem' }}>
                   <div className="flex items-start gap-3">
                     <input
                       type="checkbox"
@@ -182,7 +257,13 @@ export default function AdminDiary() {
                       className="mt-1 w-4 h-4 accent-[#2098ff] cursor-pointer flex-shrink-0"
                     />
                     <div className="flex-1">
-                      <h3 className="font-bold" style={{ color: '#333', fontFamily: "'Noto Serif SC', serif" }}>{entry.title}</h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-bold" style={{ color: '#333', fontFamily: "'Noto Serif SC', serif" }}>{entry.title}</h3>
+                        <span className="text-xs px-1.5 py-0.5 rounded" style={{
+                          background: entry.role === 'male' ? '#e3f2fd' : '#fce4ec',
+                          color: entry.role === 'male' ? '#1976d2' : '#c2185b',
+                        }}>{entry.role === 'male' ? '男主' : '女主'}</span>
+                      </div>
                       <p className="text-xs mt-0.5" style={{ color: '#959595' }}>{entry.date}</p>
                       <p className="text-sm mt-2 line-clamp-2" style={{ color: '#777' }}>{entry.content.replace(/[#*`]/g, '').slice(0, 100)}</p>
                     </div>

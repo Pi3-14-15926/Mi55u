@@ -5,7 +5,7 @@ import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
 import { Photo, Config, fetchData, formatDate, loadFullConfig } from '@/lib/data'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
-import { isLoggedIn, getCurrentRole, canEdit, canDelete, canDeleteAll, loginAsGuest } from '@/lib/auth'
+import { isFilesLoggedIn, getFilesRole } from '@/lib/auth'
 import { loadData, saveData, uploadFile, deleteUploadedFile } from '@/lib/storage'
 import { defaultConfig } from '@/lib/defaultConfig'
 import GitHubLoginModal from '@/components/GitHubLoginModal'
@@ -54,7 +54,7 @@ export default function AlbumPage() {
   }
 
   const handleAddClick = () => {
-    if (canEdit()) {
+    if (isFilesLoggedIn()) {
       setPresetDate('')
       setShowUpload(true)
     } else {
@@ -62,17 +62,21 @@ export default function AlbumPage() {
     }
   }
 
-  const handleAddToDate = (date: string) => {
-    if (canEdit()) {
-      setPresetDate(date)
-      setShowUpload(true)
-    } else {
+  const handleAddToDate = (date: string, gridRole: string) => {
+    if (!isFilesLoggedIn()) {
       setShowLogin(true)
+      return
     }
+    if (getFilesRole() !== gridRole) {
+      toast.error('无权为该角色添加照片')
+      return
+    }
+    setPresetDate(date)
+    setShowUpload(true)
   }
 
   const handleDeleteClick = (id: number) => {
-    if (canDelete()) {
+    if (isFilesLoggedIn()) {
       setDeleteId(id)
     } else {
       setShowLogin(true)
@@ -112,11 +116,18 @@ export default function AlbumPage() {
   const confirmDelete = async () => {
     if (deleteId === null) return
     
-    // 查找照片在哪个角色的数据中
+    const filesRole = getFilesRole()
     const malePhoto = malePhotos.find(p => p.id === deleteId)
     const femalePhoto = femalePhotos.find(p => p.id === deleteId)
-    const photoToDelete = malePhoto || femalePhoto
+    const targetRole = malePhoto ? 'male' : 'female'
     
+    if (filesRole !== targetRole) {
+      toast.error('无权删除该照片')
+      setDeleteId(null)
+      return
+    }
+    
+    const photoToDelete = malePhoto || femalePhoto
     if (photoToDelete) {
       try {
         await deleteUploadedFile(photoToDelete.url)
@@ -169,11 +180,12 @@ export default function AlbumPage() {
 
   const handleUploadAll = async () => {
     if (uploadFiles.length === 0) return
+    if (!isFilesLoggedIn()) { setShowLogin(true); return }
+    const filesRole = getFilesRole()
     setUploading(true)
     try {
-      const currentRole = getCurrentRole()
-      const existing = currentRole === 'male' ? malePhotos : femalePhotos
-      const setPhotos = currentRole === 'male' ? setMalePhotos : setFemalePhotos
+      const existing = filesRole === 'male' ? malePhotos : femalePhotos
+      const setPhotos = filesRole === 'male' ? setMalePhotos : setFemalePhotos
       let nextId = [...malePhotos, ...femalePhotos].length > 0 
         ? Math.max(...[...malePhotos, ...femalePhotos].map(p => p.id)) + 1 
         : 1
@@ -188,7 +200,7 @@ export default function AlbumPage() {
             type: item.file.type.startsWith('image') ? 'image' : 'video',
             url,
             text: item.text,
-            role: currentRole,
+            role: filesRole,
           })
         } catch (e) {
           console.warn('上传失败:', e)
@@ -198,7 +210,7 @@ export default function AlbumPage() {
 
       if (uploaded.length > 0) {
         const updated = [...existing, ...uploaded]
-        saveData('photos.json', updated, currentRole === 'male' ? 'nan' : 'nv')
+        saveData('photos.json', updated, filesRole === 'male' ? 'nan' : 'nv')
         setPhotos(updated)
         toast.success(`成功添加 ${uploaded.length} 张照片`)
       }
@@ -262,9 +274,11 @@ export default function AlbumPage() {
             <img src={asset('/icons/jinqi.svg')} alt="" className="inline-block w-8 h-8 md:w-10 md:h-10 align-middle" /> 时光记忆
           </h1>
           <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>我们的美好瞬间</p>
-          <button onClick={handleAddClick} className="btn mt-4">
-            + 添加照片
-          </button>
+          {isFilesLoggedIn() && (
+            <button onClick={handleAddClick} className="btn mt-4">
+              + 添加照片
+            </button>
+          )}
         </div>
 
         {allGrids.length === 0 ? (
@@ -289,10 +303,10 @@ export default function AlbumPage() {
                       </span>
                       <span className="text-xs text-love-400">{formatDate(grid.date)}</span>
                       <span className="text-xs text-love-400">{grid.photos.length}张</span>
-                      {canEdit() && (
+                      {isFilesLoggedIn() && getFilesRole() === grid.role && (
                         <>
                           <button
-                            onClick={() => handleAddToDate(grid.date)}
+                            onClick={() => handleAddToDate(grid.date, grid.role)}
                             className="px-2 py-0.5 rounded-full text-xs transition-colors"
                             style={{ 
                               background: '#e3f2fd',
@@ -348,7 +362,7 @@ export default function AlbumPage() {
                         <p className="text-sm text-left font-medium flex-1" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>
                           {grid.description || '记录美好瞬间'}
                         </p>
-                        {canEdit() && (
+                        {isFilesLoggedIn() && getFilesRole() === grid.role && (
                           <button
                             onClick={() => handleEditDescription(`${grid.role}-${grid.date}`, grid.description)}
                             className="px-2 py-0.5 rounded-full text-xs transition-colors"
@@ -591,7 +605,7 @@ export default function AlbumPage() {
                         共 {getWallPhotos(showWall, wallRole).length} 张照片
                       </p>
                     </div>
-                    {canDelete() && (
+                    {isFilesLoggedIn() && (
                       <button
                         onClick={() => setDeleteMode(!deleteMode)}
                         className="px-3 py-1.5 rounded-full text-xs transition-colors"

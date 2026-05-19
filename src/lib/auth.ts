@@ -228,9 +228,44 @@ export function saveCredentials(password: string, role: UserRole): void {
   localStorage.setItem(SAVED_ROLE_KEY, role)
 }
 
-export function getRoleDir(): string {
-  const role = getCurrentRole()
-  return role === 'male' ? 'nan' : 'nv'
+// 只检查文件管理登录的角色，不依赖管理后台登录
+export function getFilesRole(): UserRole {
+  if (typeof window === 'undefined') return 'guest'
+  const stored = localStorage.getItem(FILES_AUTH_KEY)
+  if (stored) {
+    try {
+      const state: AuthState = JSON.parse(stored)
+      if (state.loggedIn && Date.now() - state.timestamp <= SESSION_DURATION) {
+        return state.role || 'guest'
+      }
+    } catch {}
+  }
+  return 'guest'
+}
+
+// 检查当前用户是否能删除指定角色的文件
+export function canDeleteTargetRole(targetRole: UserRole): boolean {
+  const currentRole = getCurrentRole()
+  if (currentRole === 'admin') return true
+  if (currentRole === 'female') return targetRole === 'female'
+  if (currentRole === 'male') return targetRole === 'male'
+  return false
+}
+
+// 检查当前用户是否能管理（编辑/上传/写入）指定角色的文件
+export function canManageTargetRole(targetRole: UserRole): boolean {
+  const currentRole = getCurrentRole()
+  if (currentRole === 'admin') return true
+  return currentRole === targetRole
+}
+
+export function getRoleDir(role?: UserRole): string {
+  const r = role || getFilesRole()
+  if (r !== 'guest') {
+    return r === 'male' ? 'nan' : 'nv'
+  }
+  const currentRole = getCurrentRole()
+  return currentRole === 'male' ? 'nan' : 'nv'
 }
 
 export function getDataPath(filename: string): string {

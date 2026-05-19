@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import FilesLayout from '@/components/FilesLayout'
 import ConfirmModal from '@/components/admin/ConfirmModal'
-import { getCurrentRole } from '@/lib/auth'
+import { getFilesRole, canDeleteTargetRole, canManageTargetRole, UserRole } from '@/lib/auth'
 import { loadData, saveData, deleteUploadedFile } from '@/lib/storage'
 import type { Photo } from '@/lib/data'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
@@ -30,9 +30,15 @@ export default function FilesPhotos() {
   const [editDate, setEditDate] = useState('')
   const [editText, setEditText] = useState('')
 
-  const photos = [...malePhotos, ...femalePhotos]
+  const [filesRole, setFilesRole] = useState<UserRole>('guest')
+
+  // 按角色过滤：各自只看自己的文件，管理员看全部
+  const photos = filesRole === 'male' ? [...malePhotos]
+    : filesRole === 'female' ? [...femalePhotos]
+    : [...malePhotos, ...femalePhotos]
 
   useEffect(() => {
+    setFilesRole(getFilesRole())
     Promise.all([
       loadData<Photo[]>('photos.json', 'nan'),
       loadData<Photo[]>('photos.json', 'nv')
@@ -45,12 +51,20 @@ export default function FilesPhotos() {
 
   const confirmDelete = async () => {
     if (deleteId === null) return
+    
+    const malePhoto = malePhotos.find((p) => p.id === deleteId)
+    const targetRole = malePhoto ? 'male' : 'female'
+    if (!canDeleteTargetRole(targetRole as any)) {
+      toast.error('无权删除该文件')
+      setDeleteId(null)
+      return
+    }
+    
     const photo = photos.find((p) => p.id === deleteId)
     if (photo) {
       try { await deleteUploadedFile(photo.url) } catch (e) { console.warn('删除文件失败:', e) }
     }
     
-    const malePhoto = malePhotos.find((p) => p.id === deleteId)
     if (malePhoto) {
       const updated = malePhotos.filter((p) => p.id !== deleteId)
       saveData('photos.json', updated, 'nan')
@@ -117,8 +131,13 @@ export default function FilesPhotos() {
   }
 
   const confirmBatchDelete = async () => {
-    const deleted = photos.filter((p) => selectedIds.has(p.id))
-    for (const p of deleted) {
+    const maleToDelete = malePhotos.filter((p) => selectedIds.has(p.id))
+    const femaleToDelete = femalePhotos.filter((p) => selectedIds.has(p.id))
+    if ((maleToDelete.length > 0 && !canDeleteTargetRole('male')) || (femaleToDelete.length > 0 && !canDeleteTargetRole('female'))) {
+      toast.error('无权删除选中的部分文件')
+      return
+    }
+    for (const p of [...maleToDelete, ...femaleToDelete]) {
       try { await deleteUploadedFile(p.url) } catch (e) { console.warn('删除文件失败:', e) }
     }
     

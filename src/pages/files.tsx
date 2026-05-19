@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import FilesLayout from '@/components/FilesLayout'
-import { getCurrentRole } from '@/lib/auth'
+import { getFilesRole, getCurrentRole } from '@/lib/auth'
 import { loadData, saveData, uploadFile } from '@/lib/storage'
 import type { Photo } from '@/lib/data'
 
@@ -61,8 +61,10 @@ export default function FilesUpload() {
 
     setUploading(true)
     try {
+      const filesRole = getFilesRole()
       const currentRole = getCurrentRole()
-      const roleDir = currentRole === 'male' ? 'nan' : 'nv'
+      const effectiveRole = filesRole !== 'guest' ? filesRole : currentRole
+      const roleDir = effectiveRole === 'male' ? 'nan' : 'nv'
       const existing = await loadData<Photo[]>('photos.json', roleDir)
       const photos = existing || []
 
@@ -88,7 +90,7 @@ export default function FilesUpload() {
             type: f.file.type.startsWith('image') ? 'image' : 'video',
             url,
             text: f.text || '',
-            role: currentRole,
+            role: effectiveRole,
           })
         } catch {
           updateFile(i, { progress: 'error' })

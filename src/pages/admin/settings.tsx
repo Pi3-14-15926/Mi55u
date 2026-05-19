@@ -5,10 +5,25 @@ import toast from 'react-hot-toast'
 import AdminLayout from '@/components/admin/AdminLayout'
 import { isLoggedIn } from '@/lib/auth'
 import { toCdnUrl } from '@/lib/cdn'
-import { saveData } from '@/lib/storage'
+import { saveData, loadData } from '@/lib/storage'
 import { fetchData } from '@/lib/data'
 import { defaultConfig } from '@/lib/defaultConfig'
 import type { Config } from '@/lib/data'
+
+function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      onClick={() => onChange(!checked)}
+      className="w-10 h-6 rounded-full relative transition-colors flex-shrink-0"
+      style={{ background: checked ? '#2098ff' : '#d0cece' }}
+    >
+      <div
+        className="w-4 h-4 bg-white rounded-full absolute top-1 transition-transform shadow-sm"
+        style={{ transform: checked ? 'translateX(5px)' : 'translateX(1px)' }}
+      />
+    </button>
+  )
+}
 
 export default function AdminSettings() {
   const router = useRouter()
@@ -27,23 +42,40 @@ export default function AdminSettings() {
 
   useEffect(() => {
     if (!isLoggedIn()) { router.replace('/admin'); return }
-    fetchData<Config>('/data/config.json').then((cfg) => {
-      if (cfg) {
-        setConfig(cfg)
-        setForm({
-          ...cfg,
-          showMeetCount: cfg.showMeetCount !== false,
-          showLoveCount: cfg.showLoveCount !== false,
-          homepageBg: cfg.homepageBg || '',
-          siteIcon: cfg.siteIcon || '',
-          copyrightText: cfg.copyrightText || '',
-        })
+
+    // 同时加载 config.json 和 shared/site.json
+    Promise.all([
+      fetchData<Config>('/data/config.json'),
+      loadData<Record<string, unknown>>('site.json', 'shared'),
+    ]).then(([cfg, siteData]) => {
+      const merged: Config = {
+        ...form,
+        ...(cfg || {}),
+        meetDate: siteData?.meetDate as string || cfg?.meetDate || defaultConfig.meetDate || '',
+        loveDate: siteData?.loveDate as string || cfg?.loveDate || defaultConfig.loveDate || '',
+        showMeetCount: (siteData?.showMeetCount ?? cfg?.showMeetCount) !== false,
+        showLoveCount: (siteData?.showLoveCount ?? cfg?.showLoveCount) !== false,
+        homepageBg: cfg?.homepageBg || '',
+        siteIcon: cfg?.siteIcon || '',
+        copyrightText: cfg?.copyrightText || '',
       }
+      setConfig(cfg || null)
+      setForm(merged)
     })
   }, [router])
 
   const saveConfig = () => {
+    // 保存到 config.json
     saveData('config.json', form)
+
+    // 保存日期设置到 shared/site.json（保持兼容性）
+    saveData('site.json', {
+      meetDate: form.meetDate,
+      loveDate: form.loveDate,
+      showMeetCount: form.showMeetCount,
+      showLoveCount: form.showLoveCount,
+    }, 'shared')
+
     setConfig(form)
     toast.success('配置已保存')
   }
@@ -86,6 +118,37 @@ export default function AdminSettings() {
             <label className="text-xs mb-1 block" style={{ color: '#959595' }}>主页背景</label>
             <input type="text" value={form.homepageBg || ''} onChange={(e) => setForm({ ...form, homepageBg: e.target.value })} placeholder="linear-gradient(135deg, #fafafa 0%, #f0f0f0 100%)" className="input-field" />
             <p className="text-xs mt-1" style={{ color: '#959595' }}>直接输入图片 URL 或 CSS 渐变值，留空使用默认</p>
+          </div>
+        </div>
+
+        <h2 className="text-xl font-bold mt-8 mb-4" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>📅 日期信息</h2>
+
+        <div className="card space-y-4">
+          <div className="grid md:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs mb-1 block" style={{ color: '#959595' }}>认识日期</label>
+              <input type="date" value={form.meetDate} onChange={(e) => setForm({ ...form, meetDate: e.target.value })} className="input-field" />
+            </div>
+            <div>
+              <label className="text-xs mb-1 block" style={{ color: '#959595' }}>相恋日期</label>
+              <input type="date" value={form.loveDate} onChange={(e) => setForm({ ...form, loveDate: e.target.value })} className="input-field" />
+            </div>
+          </div>
+
+          <hr style={{ borderColor: 'rgba(208,206,206,0.3)' }} />
+
+          <div>
+            <label className="text-xs mb-2 block" style={{ color: '#959595' }}>主页显示开关</label>
+            <div className="flex items-center gap-6">
+              <div className="flex items-center gap-2">
+                <Toggle checked={!!form.showMeetCount} onChange={(v) => setForm({ ...form, showMeetCount: v })} />
+                <span className="text-sm" style={{ color: '#555' }}>显示认识时间</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Toggle checked={!!form.showLoveCount} onChange={(v) => setForm({ ...form, showLoveCount: v })} />
+                <span className="text-sm" style={{ color: '#555' }}>显示相恋时间</span>
+              </div>
+            </div>
           </div>
         </div>
 

@@ -86,7 +86,7 @@ export async function saveData<T>(filename: string, data: T, roleDir?: string): 
 
   const json = JSON.stringify(data)
 
-  if (isGitHubMode()) {
+  if (!isLocalDev() && isGitHubMode()) {
     try {
       await writeFile('public/data/' + fullPath, json, `更新 ${fullPath}`)
     } catch (e) {
@@ -124,10 +124,13 @@ export async function uploadFile(file: File): Promise<string> {
   const res = await fetch(asset('/api/upload/'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filename: file.name, data: dataUrl, uploadDir: `data/${pictureDir}` }),
+    body: JSON.stringify({ filename: webp.name, data: dataUrl, uploadDir: `data/${pictureDir}` }),
     signal: AbortSignal.timeout(10000),
   })
-  if (!res.ok) throw new Error('上传失败')
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '未知错误')
+    throw new Error('上传失败: ' + errText)
+  }
   const result = await res.json()
   if (!result.url) throw new Error('上传返回无效地址')
   return result.url

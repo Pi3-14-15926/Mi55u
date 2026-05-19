@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
-import { isGitHubMode, isGitHubPages } from '@/lib/github'
-import { isLoggedIn, getCurrentRole } from '@/lib/auth'
+import { isFilesLoggedIn } from '@/lib/auth'
 import GitHubLoginModal from './GitHubLoginModal'
 
 interface FilesButtonProps {
@@ -18,22 +17,15 @@ export default function FilesButton({ className, style, onClick }: FilesButtonPr
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault()
     
-    // 如果已登录（管理员或已验证 GitHub Token），直接跳转
-    if (isLoggedIn()) {
+    // 已通过 GitHub token 登录过，直接跳转
+    if (isFilesLoggedIn()) {
       router.push('/files/dashboard')
       onClick?.()
       return
     }
     
-    // 如果是 GitHub Pages 环境且未配置 GitHub，显示 Token 登录弹窗
-    if (isGitHubPages() && !isGitHubMode()) {
-      setShowLogin(true)
-      return
-    }
-    
-    // 本地开发环境，直接跳转
-    router.push('/files/dashboard')
-    onClick?.()
+    // 否则显示 GitHub token 登录卡片
+    setShowLogin(true)
   }
 
   const handleSuccess = () => {

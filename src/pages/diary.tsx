@@ -6,7 +6,7 @@ import toast from 'react-hot-toast'
 import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
 import { DiaryEntry, Config, fetchData, formatDate, loadFullConfig } from '@/lib/data'
-import { isLoggedIn, getCurrentRole, canEdit, canDelete, loginAsGuest } from '@/lib/auth'
+import { isFilesLoggedIn, getFilesRole } from '@/lib/auth'
 import { loadData, saveData } from '@/lib/storage'
 import { defaultConfig } from '@/lib/defaultConfig'
 import GitHubLoginModal from '@/components/GitHubLoginModal'
@@ -53,7 +53,7 @@ export default function DiaryPage() {
   }
 
   const handleAddClick = () => {
-    if (canEdit()) {
+    if (isFilesLoggedIn()) {
       resetEditor()
       setShowEditor(true)
     } else {
@@ -62,20 +62,18 @@ export default function DiaryPage() {
   }
 
   const handleEditClick = (entry: DiaryEntry) => {
-    if (canEdit()) {
-      setEditing(entry)
-      setTitle(entry.title)
-      setContent(entry.content)
-      setDate(entry.date)
-      setPreview(false)
-      setShowEditor(true)
-    } else {
-      setShowLogin(true)
-    }
+    if (!isFilesLoggedIn()) { setShowLogin(true); return }
+    if (getFilesRole() !== entry.role) { toast.error('无权编辑该篇日记'); return }
+    setEditing(entry)
+    setTitle(entry.title)
+    setContent(entry.content)
+    setDate(entry.date)
+    setPreview(false)
+    setShowEditor(true)
   }
 
   const handleDeleteClick = (id: number) => {
-    if (canDelete()) {
+    if (isFilesLoggedIn()) {
       setDeleteId(id)
     } else {
       setShowLogin(true)
@@ -91,21 +89,27 @@ export default function DiaryPage() {
   const handleSave = async () => {
     if (!title.trim()) { toast.error('请输入标题'); return }
     if (!content.trim()) { toast.error('请输入内容'); return }
+    if (!isFilesLoggedIn()) { setShowLogin(true); return }
+    const filesRole = getFilesRole()
     setSaving(true)
     try {
-      const currentRole = getCurrentRole()
-      const entries = currentRole === 'male' ? maleEntries : femaleEntries
-      const setEntries = currentRole === 'male' ? setMaleEntries : setFemaleEntries
+      const entries = filesRole === 'male' ? maleEntries : femaleEntries
+      const setEntries = filesRole === 'male' ? setMaleEntries : setFemaleEntries
       
       let updated: DiaryEntry[]
       if (editing) {
-        updated = entries.map((e) => e.id === editing.id ? { ...e, title: title.trim(), content: content.trim(), date, role: currentRole } : e)
+        const targetRole = maleEntries.find(e => e.id === editing.id) ? 'male' : 'female'
+        if (filesRole !== targetRole) {
+          toast.error('无权编辑该篇日记')
+          return
+        }
+        updated = entries.map((e) => e.id === editing.id ? { ...e, title: title.trim(), content: content.trim(), date, role: filesRole } : e)
       } else {
         const allEntries = [...maleEntries, ...femaleEntries]
         const newId = allEntries.length > 0 ? Math.max(...allEntries.map((e) => e.id)) + 1 : 1
-        updated = [...entries, { id: newId, date, title: title.trim(), content: content.trim(), role: currentRole }]
+        updated = [...entries, { id: newId, date, title: title.trim(), content: content.trim(), role: filesRole }]
       }
-      saveData('diary.json', updated, currentRole === 'male' ? 'nan' : 'nv')
+      saveData('diary.json', updated, filesRole === 'male' ? 'nan' : 'nv')
       setEntries(updated)
       toast.success(editing ? '日记已更新' : '日记已添加')
       resetEditor()
@@ -116,9 +120,16 @@ export default function DiaryPage() {
   const confirmDelete = () => {
     if (deleteId === null) return
     
-    // 查找日记在哪个角色的数据中
+    const filesRole = getFilesRole()
     const maleEntry = maleEntries.find(e => e.id === deleteId)
     const femaleEntry = femaleEntries.find(e => e.id === deleteId)
+    const targetRole = maleEntry ? 'male' : 'female'
+    
+    if (filesRole !== targetRole) {
+      toast.error('无权删除该篇日记')
+      setDeleteId(null)
+      return
+    }
     
     if (maleEntry) {
       const updated = maleEntries.filter((e) => e.id !== deleteId)
@@ -156,9 +167,11 @@ export default function DiaryPage() {
             <img src={asset('/icons/diandi.svg')} alt="" className="inline-block w-8 h-8 md:w-10 md:h-10 align-middle" /> 点点滴滴
           </h1>
           <p className="text-love-400" style={{ fontFamily: "'Noto Serif SC', serif" }}>写下我们的日常</p>
-          <button onClick={handleAddClick} className="btn mt-4">
-            + 写日记
-          </button>
+          {isFilesLoggedIn() && (
+            <button onClick={handleAddClick} className="btn mt-4">
+              + 写日记
+            </button>
+          )}
         </div>
 
         {sorted.length === 0 ? (
@@ -186,7 +199,7 @@ export default function DiaryPage() {
                   <div className={`min-w-[280px] max-w-[75%] ${isFemale ? 'items-end' : 'items-start'}`}>
                     <div className={`flex items-center gap-2 mb-1 ${isFemale ? 'justify-end' : 'justify-start'}`}>
                       <span className="text-xs text-love-400">{formatDate(entry.date)}</span>
-                      {canEdit() && (
+                      {isFilesLoggedIn() && getFilesRole() === entry.role && (
                         <div className="flex gap-1">
                           <button
                             onClick={() => handleEditClick(entry)}

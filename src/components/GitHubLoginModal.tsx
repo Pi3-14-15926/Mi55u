@@ -95,15 +95,16 @@ export default function GitHubLoginModal({ open, onSuccess, onCancel }: GitHubLo
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}
+          className="fixed inset-0 z-50 grid place-items-center"
+          style={{ background: 'transparent' }}
           onClick={onCancel}
         >
           <motion.div
             initial={{ scale: 0.9, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.9, opacity: 0 }}
-            className="w-full max-w-md"
+            className="w-full max-w-md p-4"
+            style={{ marginTop: '12vh' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="card" style={{ padding: '2rem' }}>

@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/router'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
+import toast from 'react-hot-toast'
 import FilesLayout from '@/components/FilesLayout'
 import { loadFullConfig } from '@/lib/data'
 import { loadData } from '@/lib/storage'
 import { defaultConfig } from '@/lib/defaultConfig'
 import { asset } from '@/lib/paths'
 import { toCdnUrl } from '@/lib/cdn'
+import { getFilesRole, getCurrentRole, logoutFiles } from '@/lib/auth'
+import { clearGitHubConfig } from '@/lib/github'
 import type { Config, Photo, DiaryEntry, TodoItem } from '@/lib/data'
 
 export default function FilesDashboard() {
+  const router = useRouter()
   const [config, setConfig] = useState<Config | null>(null)
   const [stats, setStats] = useState({ photos: 0, diary: 0, todos: 0, done: 0 })
 
@@ -21,22 +26,49 @@ export default function FilesDashboard() {
     const cfg = await loadFullConfig()
     setConfig(cfg)
     
-    const [malePhotos, femalePhotos, maleDiary, femaleDiary, maleTodos, femaleTodos] = await Promise.all([
-      loadData<Photo[]>('photos.json', 'nan'),
-      loadData<Photo[]>('photos.json', 'nv'),
-      loadData<DiaryEntry[]>('diary.json', 'nan'),
-      loadData<DiaryEntry[]>('diary.json', 'nv'),
-      loadData<TodoItem[]>('todos.json', 'nan'),
-      loadData<TodoItem[]>('todos.json', 'nv'),
-    ])
+    const filesRole = getFilesRole()
+    const currentRole = getCurrentRole()
+    const effectiveRole = filesRole !== 'guest' ? filesRole : currentRole
     
-    const totalPhotos = (malePhotos?.length || 0) + (femalePhotos?.length || 0)
-    const totalDiary = (maleDiary?.length || 0) + (femaleDiary?.length || 0)
-    const allTodos = [...(maleTodos || []), ...(femaleTodos || [])]
-    const totalTodos = allTodos.length
-    const totalDone = allTodos.filter((t) => t.done).length
-    
-    setStats({ photos: totalPhotos, diary: totalDiary, todos: totalTodos, done: totalDone })
+    if (effectiveRole === 'admin') {
+      // 管理员看全部
+      const [malePhotos, femalePhotos, maleDiary, femaleDiary, maleTodos, femaleTodos] = await Promise.all([
+        loadData<Photo[]>('photos.json', 'nan'),
+        loadData<Photo[]>('photos.json', 'nv'),
+        loadData<DiaryEntry[]>('diary.json', 'nan'),
+        loadData<DiaryEntry[]>('diary.json', 'nv'),
+        loadData<TodoItem[]>('todos.json', 'nan'),
+        loadData<TodoItem[]>('todos.json', 'nv'),
+      ])
+      const allTodos = [...(maleTodos || []), ...(femaleTodos || [])]
+      setStats({
+        photos: (malePhotos?.length || 0) + (femalePhotos?.length || 0),
+        diary: (maleDiary?.length || 0) + (femaleDiary?.length || 0),
+        todos: allTodos.length,
+        done: allTodos.filter((t) => t.done).length,
+      })
+    } else {
+      // 各自看自己的
+      const roleDir = effectiveRole === 'male' ? 'nan' : 'nv'
+      const [photos, diary, todos] = await Promise.all([
+        loadData<Photo[]>('photos.json', roleDir),
+        loadData<DiaryEntry[]>('diary.json', roleDir),
+        loadData<TodoItem[]>('todos.json', roleDir),
+      ])
+      setStats({
+        photos: photos?.length || 0,
+        diary: diary?.length || 0,
+        todos: todos?.length || 0,
+        done: todos?.filter((t) => t.done).length || 0,
+      })
+    }
+  }
+
+  const handleLogout = () => {
+    logoutFiles()
+    clearGitHubConfig()
+    toast.success('已退出登录')
+    router.push('/')
   }
 
   const cfg = config || defaultConfig
@@ -49,6 +81,7 @@ export default function FilesDashboard() {
             <p className="text-2xl font-bold" style={{ color: '#333', fontFamily: "'Noto Serif SC', serif" }}>{cfg.siteTitle || `${cfg.maleName} & ${cfg.femaleName} 的小站`}</p>
             <p className="text-sm mt-1" style={{ color: '#959595' }}>文件管理统计</p>
           </div>
+          <button onClick={handleLogout} className="btn-outline text-sm">退出</button>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">

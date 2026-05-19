@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import AdminLayout from '@/components/admin/AdminLayout'
 import ConfirmModal from '@/components/admin/ConfirmModal'
-import { isAdminLoggedIn, getCurrentRole } from '@/lib/auth'
+import { isAdminLoggedIn } from '@/lib/auth'
 import { loadData, saveData, deleteUploadedFile } from '@/lib/storage'
 import type { Photo } from '@/lib/data'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
@@ -27,16 +27,10 @@ export default function AdminFiles() {
   const [femalePhotos, setFemalePhotos] = useState<Photo[]>([])
   const [deleteId, setDeleteId] = useState<number | null>(null)
   
-  const photos = [...malePhotos, ...femalePhotos]
-  
-  const setPhotos = (updated: Photo[]) => {
-    const currentRole = getCurrentRole()
-    if (currentRole === 'male') {
-      setMalePhotos(updated)
-    } else {
-      setFemalePhotos(updated)
-    }
-  }
+  const photos = [
+    ...malePhotos.map(p => ({ ...p, role: 'male' as const })),
+    ...femalePhotos.map(p => ({ ...p, role: 'female' as const })),
+  ]
   const [batchDelete, setBatchDelete] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -49,22 +43,11 @@ export default function AdminFiles() {
       loadData<Photo[]>('photos.json', 'nan'),
       loadData<Photo[]>('photos.json', 'nv')
     ]).then(([maleData, femaleData]) => {
-      const list = [...(maleData || []), ...(femaleData || [])]
-      setPhotos(list)
-      preloadImages(list.map((p) => p.url))
+      setMalePhotos(maleData || [])
+      setFemalePhotos(femaleData || [])
+      preloadImages([...(maleData || []), ...(femaleData || [])].map((p) => p.url))
     })
   }, [router])
-
-  const savePhotos = (updated: Photo[]) => {
-    const currentRole = getCurrentRole()
-    const roleDir = currentRole === 'male' ? 'nan' : 'nv'
-    saveData('photos.json', updated, roleDir)
-    if (currentRole === 'male') {
-      setMalePhotos(updated)
-    } else {
-      setFemalePhotos(updated)
-    }
-  }
 
   const confirmDelete = () => {
     if (deleteId === null) return
@@ -246,7 +229,13 @@ export default function AdminFiles() {
                                       <video src={toCdnUrl(photo.url)} className="w-full h-full object-cover" muted />
                                     )}
                                   </div>
-                                  <p className="text-xs text-center truncate mb-2" style={{ color: '#777', fontFamily: "'Noto Serif SC', serif" }}>{photo.text || '无描述'}</p>
+                                  <p className="text-xs text-center truncate mb-1" style={{ color: '#777', fontFamily: "'Noto Serif SC', serif" }}>{photo.text || '无描述'}</p>
+                                  <div className="text-center mb-2">
+                                    <span className="text-xs px-1.5 py-0.5 rounded" style={{
+                                      background: photo.role === 'male' ? '#e3f2fd' : '#fce4ec',
+                                      color: photo.role === 'male' ? '#1976d2' : '#c2185b',
+                                    }}>{photo.role === 'male' ? '男主' : '女主'}</span>
+                                  </div>
                                   <div className="flex gap-1">
                                     <button onClick={() => handleDownload(photo)} className="flex-1 px-2 py-1 text-xs rounded tag hover:bg-love-100 transition-colors">下载</button>
                                     <button onClick={() => startEdit(photo)} className="flex-1 px-2 py-1 text-xs rounded tag hover:bg-love-100 transition-colors">编辑</button>

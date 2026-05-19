@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
 import { isAdminLoggedIn, getCurrentRole, UserRole } from '@/lib/auth'
+import { isGitHubPages, isLocalDev } from '@/lib/github'
 
 interface AdminLayoutProps {
   children: ReactNode
@@ -11,6 +12,7 @@ const navGroups = [
   {
     title: '网站内容',
     items: [
+      { href: '/admin/dashboard', label: '统计概览', icon: '📊' },
       { href: '/admin/upload', label: '上传文件', icon: '📤' },
       { href: '/admin/files', label: '文件管理', icon: '🗂️' },
       { href: '/admin/diary', label: '编辑日记', icon: '📝' },
@@ -20,9 +22,8 @@ const navGroups = [
   {
     title: '系统设置',
     items: [
-      { href: '/admin/info', label: '信息设置', icon: '📋' },
-      { href: '/admin/users', label: '用户设置', icon: '👥' },
       { href: '/admin/settings', label: '网站设置', icon: '⚙️' },
+      { href: '/admin/users', label: '用户设置', icon: '👥' },
       { href: '/admin/github', label: 'GitHub', icon: '🔑' },
       { href: '/admin/backup', label: '导入导出', icon: '💾' },
       { href: '/admin/security', label: '安全设置', icon: '🔒' },
@@ -35,6 +36,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   const [checked, setChecked] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [role, setRole] = useState<UserRole>('male')
+  const [env, setEnv] = useState('')
 
   useEffect(() => {
     if (!isAdminLoggedIn()) {
@@ -42,6 +44,9 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
     } else {
       setChecked(true)
       setRole(getCurrentRole())
+      if (isGitHubPages()) setEnv('GitHub Pages 模式')
+      else if (isLocalDev()) setEnv('本地模式')
+      else setEnv('服务器模式')
     }
   }, [router])
 
@@ -69,7 +74,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
       `} style={{ borderColor: 'rgba(208,206,206,0.4)' }}>
         <div className="p-5 border-b" style={{ borderColor: 'rgba(208,206,206,0.4)' }}>
           <Link href="/admin/dashboard" className="flex items-center gap-2 no-underline">
-            <span className="font-bold text-lg" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>管理后台</span>
+            <span className="font-bold text-lg" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>后台管理</span>
           </Link>
           <div className="mt-2 flex items-center gap-2">
             <span className="text-xs font-medium" style={{ color: '#333', fontFamily: "'Noto Serif SC', serif" }}>当前身份</span>
@@ -79,6 +84,16 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
               fontFamily: "'Noto Serif SC', serif"
             }}>
               {role === 'admin' ? '管理员' : role === 'male' ? '男主' : '女主'}
+            </span>
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <span className="text-xs font-medium" style={{ color: '#333', fontFamily: "'Noto Serif SC', serif" }}>当前运行环境</span>
+            <span className="text-xs px-2 py-0.5 rounded-full" style={{
+              background: env === '本地模式' ? '#e3f2fd' : '#fff3e0',
+              color: env === '本地模式' ? '#1976d2' : '#e65100',
+              fontFamily: "'Noto Serif SC', serif"
+            }}>
+              {env}
             </span>
           </div>
         </div>
@@ -120,7 +135,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
           <button onClick={() => setSidebarOpen(true)} className="text-xl p-1" style={{ color: '#555' }}>
             ☰
           </button>
-          <Link href="/admin/dashboard" className="font-bold no-underline" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>管理后台</Link>
+          <Link href="/admin/dashboard" className="font-bold no-underline" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>          后台管理</Link>
           <Link href="/" className="text-sm no-underline" style={{ color: '#959595' }}>首页</Link>
         </div>
 

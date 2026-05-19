@@ -3,73 +3,61 @@ import { motion, AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import FilesLayout from '@/components/FilesLayout'
 import ConfirmModal from '@/components/admin/ConfirmModal'
-import { getCurrentRole } from '@/lib/auth'
+import { getFilesRole, getCurrentRole } from '@/lib/auth'
 import { loadData, saveData } from '@/lib/storage'
 import type { TodoItem } from '@/lib/data'
 
 export default function FilesTodos() {
-  const [maleTodos, setMaleTodos] = useState<TodoItem[]>([])
-  const [femaleTodos, setFemaleTodos] = useState<TodoItem[]>([])
+  const [myTodos, setMyTodos] = useState<TodoItem[]>([])
+  const [myRole, setMyRole] = useState<'male' | 'female'>('male')
   const [newTitle, setNewTitle] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
-  const [deleteRole, setDeleteRole] = useState<'male' | 'female'>('male')
   const [batchDelete, setBatchDelete] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
 
-  const todos = [...maleTodos.map(t => ({ ...t, role: 'male' as const })), ...femaleTodos.map(t => ({ ...t, role: 'female' as const }))]
+  const todos = myTodos.map(t => ({ ...t, role: myRole }))
 
   useEffect(() => {
-    Promise.all([
-      loadData<TodoItem[]>('todos.json', 'nan'),
-      loadData<TodoItem[]>('todos.json', 'nv')
-    ]).then(([maleData, femaleData]) => {
-      setMaleTodos(maleData || [])
-      setFemaleTodos(femaleData || [])
+    const filesRole = getFilesRole()
+    const currentRole = getCurrentRole()
+    const effectiveRole = filesRole !== 'guest' ? filesRole : currentRole
+    const roleDir = effectiveRole === 'male' ? 'nan' : 'nv'
+    setMyRole(effectiveRole === 'male' ? 'male' : 'female')
+    loadData<TodoItem[]>('todos.json', roleDir).then((data) => {
+      setMyTodos(data || [])
     })
   }, [])
 
   const handleAdd = () => {
     if (!newTitle.trim()) return
-    const currentRole = getCurrentRole()
-    const todos = currentRole === 'male' ? maleTodos : femaleTodos
-    const setTodos = currentRole === 'male' ? setMaleTodos : setFemaleTodos
-    const roleDir = currentRole === 'male' ? 'nan' : 'nv'
-    
-    const allTodos = [...maleTodos, ...femaleTodos]
-    const newId = allTodos.length > 0 ? Math.max(...allTodos.map((t) => t.id)) + 1 : 1
-    const updated = [...todos, { id: newId, title: newTitle.trim(), done: false }]
+    const roleDir = myRole === 'male' ? 'nan' : 'nv'
+    const newId = myTodos.length > 0 ? Math.max(...myTodos.map((t) => t.id)) + 1 : 1
+    const updated = [...myTodos, { id: newId, title: newTitle.trim(), done: false }]
     saveData('todos.json', updated, roleDir)
-    setTodos(updated)
+    setMyTodos(updated)
     setNewTitle('')
     toast.success('已添加')
   }
 
-  const handleToggle = (id: number, role: 'male' | 'female') => {
-    const todos = role === 'male' ? maleTodos : femaleTodos
-    const setTodos = role === 'male' ? setMaleTodos : setFemaleTodos
-    const roleDir = role === 'male' ? 'nan' : 'nv'
-    
-    const updated = todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t))
+  const handleToggle = (id: number) => {
+    const roleDir = myRole === 'male' ? 'nan' : 'nv'
+    const updated = myTodos.map((t) => (t.id === id ? { ...t, done: !t.done } : t))
     saveData('todos.json', updated, roleDir)
-    setTodos(updated)
+    setMyTodos(updated)
   }
 
-  const handleDelete = (id: number, role: 'male' | 'female') => {
+  const handleDelete = (id: number) => {
     setDeleteId(id)
-    setDeleteRole(role)
   }
 
   const confirmDelete = () => {
     if (deleteId === null) return
-    const todos = deleteRole === 'male' ? maleTodos : femaleTodos
-    const setTodos = deleteRole === 'male' ? setMaleTodos : setFemaleTodos
-    const roleDir = deleteRole === 'male' ? 'nan' : 'nv'
-    
-    const updated = todos.filter((t) => t.id !== deleteId)
+    const roleDir = myRole === 'male' ? 'nan' : 'nv'
+    const updated = myTodos.filter((t) => t.id !== deleteId)
     saveData('todos.json', updated, roleDir)
-    setTodos(updated)
+    setMyTodos(updated)
     setDeleteId(null)
     toast.success('已删除')
   }
@@ -91,12 +79,10 @@ export default function FilesTodos() {
   }
 
   const confirmBatchDelete = () => {
-    const updatedMale = maleTodos.filter((t) => !selectedIds.has(t.id))
-    const updatedFemale = femaleTodos.filter((t) => !selectedIds.has(t.id))
-    saveData('todos.json', updatedMale, 'nan')
-    saveData('todos.json', updatedFemale, 'nv')
-    setMaleTodos(updatedMale)
-    setFemaleTodos(updatedFemale)
+    const roleDir = myRole === 'male' ? 'nan' : 'nv'
+    const updated = myTodos.filter((t) => !selectedIds.has(t.id))
+    saveData('todos.json', updated, roleDir)
+    setMyTodos(updated)
     setSelectedIds(new Set())
     setBatchDelete(false)
     toast.success(`已删除 ${selectedIds.size} 个目标`)
@@ -107,15 +93,12 @@ export default function FilesTodos() {
     setEditTitle(todo.title) 
   }
 
-  const handleEditSave = (id: number, role: 'male' | 'female') => {
+  const handleEditSave = (id: number) => {
     if (!editTitle.trim()) return
-    const todos = role === 'male' ? maleTodos : femaleTodos
-    const setTodos = role === 'male' ? setMaleTodos : setFemaleTodos
-    const roleDir = role === 'male' ? 'nan' : 'nv'
-    
-    const updated = todos.map((t) => (t.id === id ? { ...t, title: editTitle.trim() } : t))
+    const roleDir = myRole === 'male' ? 'nan' : 'nv'
+    const updated = myTodos.map((t) => (t.id === id ? { ...t, title: editTitle.trim() } : t))
     saveData('todos.json', updated, roleDir)
-    setTodos(updated)
+    setMyTodos(updated)
     setEditingId(null)
     toast.success('已更新')
   }
@@ -181,7 +164,7 @@ export default function FilesTodos() {
                   className="w-4 h-4 accent-[#2098ff] cursor-pointer flex-shrink-0"
                 />
                 
-                <button onClick={() => handleToggle(todo.id, todo.role)} className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all" style={{
+                <button onClick={() => handleToggle(todo.id)} className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all" style={{
                   background: todo.done ? '#2098ff' : 'transparent',
                   border: todo.done ? '2px solid #2098ff' : '2px solid #d0cece',
                 }}>
@@ -192,16 +175,10 @@ export default function FilesTodos() {
                   )}
                 </button>
 
-                <span className="text-xs px-1.5 py-0.5 rounded flex-shrink-0" style={{ 
-                  background: todo.role === 'male' ? '#e3f2fd' : '#fce4ec',
-                  color: todo.role === 'male' ? '#1976d2' : '#c2185b',
-                  fontSize: '10px'
-                }}>
-                  {todo.role === 'male' ? '男' : '女'}
-                </span>
 
-                {editingId === todo.id ? (
-                  <input type="text" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className="input-field flex-1 text-base" onKeyDown={(e) => { if (e.key === 'Enter') handleEditSave(todo.id, todo.role); if (e.key === 'Escape') setEditingId(null) }} autoFocus />
+
+                  {editingId === todo.id ? (
+                  <input type="text" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className="input-field flex-1 text-base" onKeyDown={(e) => { if (e.key === 'Enter') handleEditSave(todo.id); if (e.key === 'Escape') setEditingId(null) }} autoFocus />
                 ) : (
                   <span className="flex-1 text-base cursor-pointer" style={{ fontFamily: "'Noto Serif SC', serif", textDecoration: todo.done ? 'line-through' : 'none', color: todo.done ? '#d0cece' : '#555' }} onClick={() => startEdit(todo)}>{todo.title}</span>
                 )}
@@ -209,13 +186,13 @@ export default function FilesTodos() {
                 <div className="flex gap-1">
                   {editingId === todo.id ? (
                     <>
-                      <button onClick={() => handleEditSave(todo.id, todo.role)} className="px-2 py-1 text-xs rounded tag">保存</button>
+                      <button onClick={() => handleEditSave(todo.id)} className="px-2 py-1 text-xs rounded tag">保存</button>
                       <button onClick={() => setEditingId(null)} className="px-2 py-1 text-xs rounded" style={{ background: '#f0f0f0', color: '#959595' }}>取消</button>
                     </>
                   ) : (
                     <>
                       <button onClick={() => startEdit(todo)} className="px-2 py-1 text-xs rounded-full tag hover:bg-love-100 transition-colors">编辑</button>
-                      <button onClick={() => handleDelete(todo.id, todo.role)} className="px-2 py-1 text-xs rounded-full" style={{ background: '#fff0f0', color: '#fa5c7c' }}>删除</button>
+                      <button onClick={() => handleDelete(todo.id)} className="px-2 py-1 text-xs rounded-full" style={{ background: '#fff0f0', color: '#fa5c7c' }}>删除</button>
                     </>
                   )}
                 </div>

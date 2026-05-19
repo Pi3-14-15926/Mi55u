@@ -26,6 +26,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (filePath && filePath.startsWith(PUBLIC_DIR) && fs.existsSync(filePath)) {
       fs.unlinkSync(filePath)
+
+      // 日期文件夹为空时自动删除（如 2026.5.19/）
+      const dir = path.dirname(filePath)
+      if (dir.startsWith(PUBLIC_DIR) && dir !== PUBLIC_DIR) {
+        const entries = fs.readdirSync(dir)
+        if (entries.length === 0) {
+          fs.rmdirSync(dir)
+        }
+      }
     }
 
     return res.status(200).json({ success: true })

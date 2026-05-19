@@ -1,9 +1,8 @@
 import { ReactNode, useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
-import toast from 'react-hot-toast'
-import { isLoggedIn, getCurrentRole, UserRole, loginAsGuest } from '@/lib/auth'
-import { isGitHubPages, isGitHubMode, clearGitHubConfig } from '@/lib/github'
+import { isFilesLoggedIn, getFilesRole, UserRole } from '@/lib/auth'
+import { isLocalDev } from '@/lib/github'
 import GitHubLoginModal from './GitHubLoginModal'
 
 interface FilesLayoutProps {
@@ -23,24 +22,14 @@ export default function FilesLayout({ children }: FilesLayoutProps) {
   const [checked, setChecked] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [role, setRole] = useState<UserRole>('male')
-  const [showGitHubLogin, setShowGitHubLogin] = useState(false)
-  const [githubVerified, setGithubVerified] = useState(false)
+  const [showLogin, setShowLogin] = useState(false)
 
   useEffect(() => {
-    // 检查是否已登录
-    if (isLoggedIn()) {
+    if (isFilesLoggedIn()) {
       setChecked(true)
-      setRole(getCurrentRole())
-      
-      // 检查 GitHub Pages 环境
-      if (isGitHubPages() && !isGitHubMode()) {
-        setShowGitHubLogin(true)
-      } else if (isGitHubMode()) {
-        setGithubVerified(true)
-      }
+      setRole(getFilesRole())
     } else {
-      // 未登录时，显示 GitHub Token 登录弹窗
-      setShowGitHubLogin(true)
+      setShowLogin(true)
     }
   }, [router])
 
@@ -48,29 +37,18 @@ export default function FilesLayout({ children }: FilesLayoutProps) {
     setSidebarOpen(false)
   }, [router.pathname])
 
-  const handleGitHubSuccess = () => {
-    setShowGitHubLogin(false)
-    setGithubVerified(true)
+  const handleLoginSuccess = () => {
+    setShowLogin(false)
     setChecked(true)
-    setRole(getCurrentRole())
-  }
-
-  const handleGitHubLogout = () => {
-    clearGitHubConfig()
-    setGithubVerified(false)
-    toast.success('已断开 GitHub 连接')
+    setRole(getFilesRole())
   }
 
   const handleCancel = () => {
-    setShowGitHubLogin(false)
-    // 如果用户取消登录，返回首页
+    setShowLogin(false)
     router.push('/')
   }
 
-  if (!checked && !showGitHubLogin) return null
-
-  const isGitHubEnv = isGitHubPages()
-  const needToken = isGitHubEnv && !githubVerified
+  if (!checked && !showLogin) return null
 
   const isActive = (href: string) => {
     if (href === '/files/dashboard') return router.pathname === '/files/dashboard' || router.pathname === '/files'
@@ -106,16 +84,14 @@ export default function FilesLayout({ children }: FilesLayoutProps) {
               {role === 'male' ? '男主' : '女主'}
             </span>
           </div>
-          {isGitHubEnv && (
-            <div className="mt-2">
-              <span className="text-xs px-2 py-0.5 rounded-full" style={{ 
-                background: githubVerified ? '#f0fdf4' : '#fef2f2',
-                color: githubVerified ? '#16a34a' : '#dc2626'
-              }}>
-                {githubVerified ? '✅ GitHub 已连接' : '⚠️ 需要验证 Token'}
-              </span>
-            </div>
-          )}
+          <div className="mt-2">
+            <span className="text-xs px-2 py-0.5 rounded-full" style={{
+              background: isLocalDev() ? '#e3f2fd' : '#fff3e0',
+              color: isLocalDev() ? '#1976d2' : '#e65100',
+            }}>
+              {isLocalDev() ? '本地模式' : '服务器模式'}
+            </span>
+          </div>
         </div>
 
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
@@ -137,28 +113,9 @@ export default function FilesLayout({ children }: FilesLayoutProps) {
         </nav>
 
         <div className="p-4 border-t space-y-1" style={{ borderColor: 'rgba(208,206,206,0.4)' }}>
-          {githubVerified ? (
-            <button 
-              onClick={handleGitHubLogout}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm w-full transition-all hover:bg-love-50/80"
-              style={{ color: '#dc2626', background: 'transparent', border: 'none', cursor: 'pointer' }}
-            >
-              <span>🔓</span>
-              <span style={{ fontFamily: "'Noto Serif SC', serif" }}>断开 GitHub</span>
-            </button>
-          ) : (
-            <button 
-              onClick={() => setShowGitHubLogin(true)}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm w-full transition-all hover:bg-love-50/80"
-              style={{ color: '#555', background: 'transparent', border: 'none', cursor: 'pointer' }}
-            >
-              <span>🔑</span>
-              <span style={{ fontFamily: "'Noto Serif SC', serif" }}>连接 GitHub</span>
-            </button>
-          )}
           <Link href="/admin/dashboard" className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm no-underline hover:bg-love-50/80 transition-all" style={{ color: '#555' }}>
             <span>⚙️</span>
-            <span style={{ fontFamily: "'Noto Serif SC', serif" }}>管理后台</span>
+            <span style={{ fontFamily: "'Noto Serif SC', serif" }}>后台管理</span>
           </Link>
           <Link href="/" className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm no-underline hover:bg-love-50/80 transition-all" style={{ color: '#959595' }}>
             <span>🏠</span>
@@ -184,8 +141,8 @@ export default function FilesLayout({ children }: FilesLayoutProps) {
       </div>
 
       <GitHubLoginModal
-        open={showGitHubLogin}
-        onSuccess={handleGitHubSuccess}
+        open={showLogin}
+        onSuccess={handleLoginSuccess}
         onCancel={handleCancel}
       />
     </div>

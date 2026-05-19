@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import { asset } from '@/lib/paths'
 import MainLayout from '@/layouts/MainLayout'
 import { TodoItem, fetchData } from '@/lib/data'
-import { isLoggedIn, getCurrentRole, canEdit, canDelete, loginAsGuest } from '@/lib/auth'
+import { isFilesLoggedIn, getFilesRole } from '@/lib/auth'
 import { loadData, saveData } from '@/lib/storage'
 import GitHubLoginModal from '@/components/GitHubLoginModal'
 import ConfirmModal from '@/components/admin/ConfirmModal'
@@ -33,26 +33,23 @@ export default function TodoPage() {
   }, [])
 
   const handleAddClick = () => {
-    if (canEdit()) {
-      if (!newTitle.trim()) return
-      const currentRole = getCurrentRole()
-      const todos = currentRole === 'male' ? maleTodos : femaleTodos
-      const setTodos = currentRole === 'male' ? setMaleTodos : setFemaleTodos
-      
-      const allTodos = [...maleTodos, ...femaleTodos]
-      const newId = allTodos.length > 0 ? Math.max(...allTodos.map((t) => t.id)) + 1 : 1
-      const updated = [...todos, { id: newId, title: newTitle.trim(), done: false }]
-      saveData('todos.json', updated, currentRole === 'male' ? 'nan' : 'nv')
-      setTodos(updated)
-      setNewTitle('')
-      toast.success('已添加')
-    } else {
-      setShowLogin(true)
-    }
+    if (!isFilesLoggedIn()) { setShowLogin(true); return }
+    if (!newTitle.trim()) return
+    const filesRole = getFilesRole()
+    const todos = filesRole === 'male' ? maleTodos : femaleTodos
+    const setTodos = filesRole === 'male' ? setMaleTodos : setFemaleTodos
+    
+    const allTodos = [...maleTodos, ...femaleTodos]
+    const newId = allTodos.length > 0 ? Math.max(...allTodos.map((t) => t.id)) + 1 : 1
+    const updated = [...todos, { id: newId, title: newTitle.trim(), done: false }]
+    saveData('todos.json', updated, filesRole === 'male' ? 'nan' : 'nv')
+    setTodos(updated)
+    setNewTitle('')
+    toast.success('已添加')
   }
 
   const handleToggle = (id: number, role: 'male' | 'female') => {
-    if (!canEdit()) {
+    if (!isFilesLoggedIn() || getFilesRole() !== role) {
       setShowLogin(true)
       return
     }
@@ -66,7 +63,7 @@ export default function TodoPage() {
   }
 
   const handleDeleteClick = (id: number, role: 'male' | 'female') => {
-    if (canDelete()) {
+    if (isFilesLoggedIn() && getFilesRole() === role) {
       setDeleteId(id)
       setDeleteRole(role)
     } else {
@@ -76,6 +73,11 @@ export default function TodoPage() {
 
   const confirmDelete = () => {
     if (deleteId === null) return
+    if (getFilesRole() !== deleteRole) {
+      toast.error('无权删除该目标')
+      setDeleteId(null)
+      return
+    }
     
     const todos = deleteRole === 'male' ? maleTodos : femaleTodos
     const setTodos = deleteRole === 'male' ? setMaleTodos : setFemaleTodos
@@ -88,7 +90,7 @@ export default function TodoPage() {
   }
 
   const startEdit = (todo: TodoItem, role: 'male' | 'female') => {
-    if (canEdit()) {
+    if (isFilesLoggedIn() && getFilesRole() === role) {
       setEditingId(todo.id)
       setEditTitle(todo.title)
     } else {
@@ -97,6 +99,7 @@ export default function TodoPage() {
   }
 
   const handleEditSave = (id: number, role: 'male' | 'female') => {
+    if (!isFilesLoggedIn() || getFilesRole() !== role) { setShowLogin(true); return }
     if (!editTitle.trim()) return
     
     const todos = role === 'male' ? maleTodos : femaleTodos
@@ -211,7 +214,7 @@ export default function TodoPage() {
                         background: todo.done ? '#4caf50' : 'transparent',
                         border: todo.done ? '2px solid #4caf50' : '2px solid #d0cece',
                       }}
-                      onClick={() => handleToggle(todo.id, todo.role)}
+                      onClick={() => isFilesLoggedIn() && getFilesRole() === todo.role && handleToggle(todo.id, todo.role)}
                     >
                       {todo.done && (
                         <motion.svg
@@ -253,7 +256,7 @@ export default function TodoPage() {
                       </span>
                     )}
 
-                    {isLoggedIn() && (
+                    {isFilesLoggedIn() && getFilesRole() === todo.role && (
                       <div className="flex gap-1">
                         {editingId === todo.id ? (
                           <>
@@ -274,7 +277,7 @@ export default function TodoPage() {
                         ) : (
                           <>
                             <button
-                              onClick={() => startEdit(todo, todo.role)}
+                        onClick={() => isFilesLoggedIn() && getFilesRole() === todo.role && startEdit(todo, todo.role)}
                               className="px-2 py-1 text-xs rounded-full tag hover:bg-love-100 transition-colors"
                             >
                               编辑
