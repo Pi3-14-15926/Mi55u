@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import FilesLayout from '@/components/FilesLayout'
 import ConfirmModal from '@/components/admin/ConfirmModal'
-import { getFilesRole, canDeleteTargetRole, canManageTargetRole, UserRole } from '@/lib/auth'
+import { getFilesRole, UserRole } from '@/lib/auth'
 import { loadData, saveData, deleteUploadedFile } from '@/lib/storage'
 import type { Photo } from '@/lib/data'
 import { toCdnUrl, preloadImages } from '@/lib/cdn'
@@ -54,7 +54,7 @@ export default function FilesPhotos() {
     
     const malePhoto = malePhotos.find((p) => p.id === deleteId)
     const targetRole = malePhoto ? 'male' : 'female'
-    if (!canDeleteTargetRole(targetRole as any)) {
+    if (getFilesRole() !== targetRole) {
       toast.error('无权删除该文件')
       setDeleteId(null)
       return
@@ -133,7 +133,7 @@ export default function FilesPhotos() {
   const confirmBatchDelete = async () => {
     const maleToDelete = malePhotos.filter((p) => selectedIds.has(p.id))
     const femaleToDelete = femalePhotos.filter((p) => selectedIds.has(p.id))
-    if ((maleToDelete.length > 0 && !canDeleteTargetRole('male')) || (femaleToDelete.length > 0 && !canDeleteTargetRole('female'))) {
+    if ((maleToDelete.length > 0 && getFilesRole() !== 'male') || (femaleToDelete.length > 0 && getFilesRole() !== 'female')) {
       toast.error('无权删除选中的部分文件')
       return
     }
