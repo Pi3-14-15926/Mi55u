@@ -1,3 +1,6 @@
+import { GITHUB_REPO } from './repo'
+import { isGitHubPages } from './github'
+
 const CDN_CONFIG_KEY = 'love_cdn_config'
 
 export function getCdnConfig(): { url?: string; enabled?: boolean } {
@@ -15,12 +18,27 @@ export function saveCdnConfig(url: string, enabled: boolean) {
 }
 
 export function toCdnUrl(rawUrl: string): string {
-  if (!rawUrl || !rawUrl.startsWith('https://raw.githubusercontent.com/')) return rawUrl
-  const { url, enabled } = getCdnConfig()
-  if (enabled !== false && url) {
-    const prefix = url.replace(/\/?$/, '/')
+  if (!rawUrl) return rawUrl
+
+  const { url: cdnUrl, enabled: cdnEnabled } = getCdnConfig()
+  const cdnActive = cdnEnabled !== false && !!cdnUrl
+
+  // On GitHub Pages, convert relative /data/... paths so CDN can apply
+  if (isGitHubPages() && rawUrl.startsWith('/data/') && GITHUB_REPO) {
+    if (cdnActive) {
+      const [owner, repoName] = GITHUB_REPO.split('/')
+      const prefix = cdnUrl!.replace(/\/?$/, '/')
+      return `${prefix}${owner}/${repoName}/main/public${rawUrl}`
+    }
+    return rawUrl
+  }
+
+  // For raw.githubusercontent.com URLs, apply CDN replacement
+  if (cdnActive && rawUrl.startsWith('https://raw.githubusercontent.com/')) {
+    const prefix = cdnUrl!.replace(/\/?$/, '/')
     return rawUrl.replace('https://raw.githubusercontent.com/', prefix)
   }
+
   return rawUrl
 }
 
