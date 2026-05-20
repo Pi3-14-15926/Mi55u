@@ -144,9 +144,12 @@ export async function uploadFile(file: File, photoDate?: string): Promise<string
 
   _uploadSeq++
   const existingPhotos = await loadData<Photo[]>('photos.json', roleDir)
-  // 统计已存在照片中上传到相同目录的数量，避免同日内多批次上传文件名冲突
-  const dirPrefix = `/data/${pictureDir}/`
-  const existingInDir = (existingPhotos || []).filter((p) => p.url.startsWith(dirPrefix)).length
+  // 统计已存在照片中上传到相同目录的数量，兼容相对路径和完整 URL
+  const dirName = pictureDir.split('/').pop()!
+  const existingInDir = (existingPhotos || []).filter((p) => {
+    const url = p.url || ''
+    return url.includes(`/${dirName}/`) && url.includes(`/${roleDir}/picture/`)
+  }).length
   const filename = `${roleDir}${dateKey}${String(existingInDir + _uploadSeq).padStart(2, '0')}.webp`
 
   // 本地开发环境始终使用本地 API
