@@ -143,7 +143,18 @@ export async function uploadFile(file: File, photoDate?: string): Promise<string
   }
 
   _uploadSeq++
-  const existingPhotos = await loadData<Photo[]>('photos.json', roleDir)
+
+  // 直接从 GitHub API 读取最新 photos.json，避免缓存导致序号重复
+  let existingPhotos: Photo[] = []
+  if (isGitHubMode()) {
+    try {
+      const result = await readFile(`public/data/${roleDir}/photos.json`)
+      if (result) existingPhotos = JSON.parse(result.content)
+    } catch {}
+  } else {
+    existingPhotos = await loadData<Photo[]>('photos.json', roleDir) || []
+  }
+
   // 统计已存在照片中上传到相同目录的数量，兼容相对路径和完整 URL
   const dirName = pictureDir.split('/').pop()!
   const existingInDir = (existingPhotos || []).filter((p) => {
