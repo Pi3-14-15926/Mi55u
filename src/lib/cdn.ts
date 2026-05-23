@@ -54,12 +54,23 @@ export function toCdnUrl(rawUrl: string): string {
   const [owner, repoName] = GITHUB_REPO.split('/')
   const prefix = _cdnUrl.replace(/\/?$/, '/')
 
+  // 相对路径 /data/... → 对应 GitHub 仓库 public/data/...
+  // jsDelivr 格式: https://cdn.jsdelivr.net/gh/owner/repo@branch/public/data/...
   if (rawUrl.startsWith('/data/')) {
-    return `${prefix}${owner}/${repoName}/main/public${rawUrl}`
+    return `${prefix}${owner}/${repoName}@main/public${rawUrl}`
   }
 
+  // raw.githubusercontent.com → jsDelivr 格式
+  // raw: https://raw.githubusercontent.com/owner/repo/branch/path
+  // CDN: https://cdn.jsdelivr.net/gh/owner/repo@branch/path
   if (rawUrl.startsWith('https://raw.githubusercontent.com/')) {
-    return rawUrl.replace('https://raw.githubusercontent.com/', prefix)
+    const rest = rawUrl.replace('https://raw.githubusercontent.com/', '')
+    const parts = rest.split('/')
+    if (parts.length >= 3) {
+      const branch = parts[2]
+      const path = parts.slice(3).join('/')
+      return `${prefix}${parts[0]}/${parts[1]}@${branch}/${path}`
+    }
   }
 
   return rawUrl
