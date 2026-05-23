@@ -1,37 +1,24 @@
 import { GITHUB_REPO } from './repo'
 
-const CDN_CONFIG_KEY = 'love_cdn_config'
-
-export function getCdnConfig(): { url?: string; enabled?: boolean } {
-  try {
-    const cached = localStorage.getItem(CDN_CONFIG_KEY)
-    if (cached) return JSON.parse(cached)
-  } catch {}
-  return {}
-}
-
-export function saveCdnConfig(url: string, enabled: boolean) {
-  try {
-    localStorage.setItem(CDN_CONFIG_KEY, JSON.stringify({ url, enabled }))
-  } catch {}
-}
+// CDN 硬编码配置，所有用户自动生效
+export const CDN_URL = 'https://cdn.jsdelivr.net/gh'
+export const CDN_ENABLED = true
 
 export function toCdnUrl(rawUrl: string): string {
   if (!rawUrl) return rawUrl
 
-  const { url: cdnUrl, enabled: cdnEnabled } = getCdnConfig()
-  const cdnActive = cdnEnabled !== false && !!cdnUrl
+  if (!CDN_ENABLED || !CDN_URL || !GITHUB_REPO) return rawUrl
 
-  // Convert relative /data/... paths to CDN URLs when CDN is configured
-  if (cdnActive && rawUrl.startsWith('/data/') && GITHUB_REPO) {
-    const [owner, repoName] = GITHUB_REPO.split('/')
-    const prefix = cdnUrl!.replace(/\/?$/, '/')
+  const [owner, repoName] = GITHUB_REPO.split('/')
+  const prefix = CDN_URL.replace(/\/?$/, '/')
+
+  // 相对路径 /data/... → 拼接成完整 CDN URL
+  if (rawUrl.startsWith('/data/')) {
     return `${prefix}${owner}/${repoName}/main/public${rawUrl}`
   }
 
-  // For raw.githubusercontent.com URLs, apply CDN replacement
-  if (cdnActive && rawUrl.startsWith('https://raw.githubusercontent.com/')) {
-    const prefix = cdnUrl!.replace(/\/?$/, '/')
+  // raw.githubusercontent.com → 替换成 CDN 域名
+  if (rawUrl.startsWith('https://raw.githubusercontent.com/')) {
     return rawUrl.replace('https://raw.githubusercontent.com/', prefix)
   }
 

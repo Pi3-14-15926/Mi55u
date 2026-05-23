@@ -1,31 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import AdminLayout from '@/components/admin/AdminLayout'
 import { isLoggedIn, changePassword } from '@/lib/auth'
-import { getCdnConfig, saveCdnConfig } from '@/lib/cdn'
+import { CDN_URL, CDN_ENABLED } from '@/lib/cdn'
 
 export default function AdminSecurity() {
   const router = useRouter()
-  const [cdnUrl, setCdnUrl] = useState('https://cdn.jsdelivr.net/gh/Pi3-14-15926/Mi55u@main/')
-  const [cdnEnabled, setCdnEnabled] = useState(true)
+
 
   useEffect(() => {
     if (!isLoggedIn()) { router.replace('/admin'); return }
-    loadCdnConfig()
   }, [router])
-
-  const loadCdnConfig = () => {
-    const cfg = getCdnConfig()
-    if (cfg.url) setCdnUrl(cfg.url)
-    if (cfg.enabled !== undefined) setCdnEnabled(cfg.enabled)
-  }
-
-  const handleSaveCdn = () => {
-    saveCdnConfig(cdnUrl.trim() || '', cdnEnabled)
-    toast.success('CDN 配置已保存')
-  }
 
   return (
     <AdminLayout>
@@ -56,48 +43,14 @@ export default function AdminSecurity() {
           }} className="btn text-sm">修改密码</button>
         </div>
 
-        <div className="card mt-6 space-y-4">
+        <div className="card mt-6 space-y-3">
           <h2 className="text-lg font-bold" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333' }}>🚀 图片 CDN 加速</h2>
           <p className="text-xs" style={{ color: '#959595' }}>
-            配置 CDN 地址替换 <code className="px-1 rounded" style={{ background: '#f5f5f5', color: '#d63384' }}>raw.githubusercontent.com</code>，加速中国大陆图片加载。
-            支持 jsDelivr、Cloudflare Workers 等自定义 CDN 代理。
+            CDN 已硬编码在项目中，所有用户自动生效，无需手动配置。
           </p>
-          <div>
-            <label className="text-xs mb-1 block" style={{ color: '#959595' }}>CDN 地址</label>
-            <div className="flex gap-2 items-center">
-              <input
-                type="url"
-                value={cdnUrl}
-                onChange={(e) => setCdnUrl(e.target.value)}
-                placeholder="https://cdn.jsdelivr.net/gh/"
-                className="input-field flex-1"
-              />
-              <button
-                onClick={() => setCdnEnabled(!cdnEnabled)}
-                className="w-10 h-6 rounded-full relative transition-colors flex-shrink-0"
-                style={{ background: cdnEnabled ? '#2098ff' : '#d0cece' }}
-              >
-                <div
-                  className="w-4 h-4 bg-white rounded-full absolute top-1 transition-transform shadow-sm"
-                  style={{ transform: cdnEnabled ? 'translateX(5px)' : 'translateX(1px)' }}
-                />
-              </button>
-              <span className="text-xs whitespace-nowrap" style={{ color: '#959595' }}>{cdnEnabled ? '已开启' : '已关闭'}</span>
-            </div>
-          </div>
-          {cdnUrl && (
-            <div className="flex gap-2 items-center text-xs" style={{ color: '#959595' }}>
-              <span>示例效果：</span>
-              <code className="px-1 rounded truncate max-w-[300px]" style={{ background: '#f5f5f5' }}>
-                {cdnUrl.replace(/\/?$/, '/')}user/repo/main/photo.jpg
-              </code>
-            </div>
-          )}
-          <div className="flex gap-2">
-            <button onClick={handleSaveCdn} className="btn text-sm">保存 CDN 配置</button>
-            {cdnUrl && (
-              <button onClick={() => { setCdnUrl(''); saveCdnConfig('', cdnEnabled) }} className="btn-outline text-sm">清除 CDN</button>
-            )}
+          <div className="text-xs space-y-1" style={{ color: '#959595' }}>
+            <div>状态：<span style={{ color: CDN_ENABLED ? '#2098ff' : '#999' }}>{CDN_ENABLED ? '已开启' : '已关闭'}</span></div>
+            {CDN_URL && <div>地址：<code className="px-1 rounded" style={{ background: '#f5f5f5', color: '#d63384' }}>{CDN_URL}</code></div>}
           </div>
         </div>
 
