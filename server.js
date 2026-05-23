@@ -114,6 +114,7 @@ const server = http.createServer(async (req, res) => {
         'avatarUrlMale', 'avatarUrlFemale',
         'siteTitle', 'siteName', 'siteDescription', 'footerText',
         'showMeetCount', 'showLoveCount', 'homepageBg', 'siteIcon', 'copyrightText',
+        'cdnUrl', 'cdnEnabled',
       ];
 
       const entries = fields.map(f => {

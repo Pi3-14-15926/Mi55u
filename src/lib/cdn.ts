@@ -1,23 +1,63 @@
 import { GITHUB_REPO } from './repo'
+import { defaultConfig } from './defaultConfig'
 
-// CDN 硬编码配置，所有用户自动生效
-export const CDN_URL = 'https://cdn.jsdelivr.net/gh'
-export const CDN_ENABLED = true
+const HARD_CODED_URL = 'https://cdn.jsdelivr.net/gh'
+const HARD_CODED_ENABLED = true
+
+let _initialized = false
+let _cdnUrl = ''
+let _cdnEnabled = true
+
+function ensureInit() {
+  if (_initialized) return
+  _initialized = true
+
+  const bakedUrl = (defaultConfig as any).cdnUrl
+  const bakedEnabled = (defaultConfig as any).cdnEnabled
+
+  _cdnUrl = bakedUrl || HARD_CODED_URL
+  _cdnEnabled = bakedEnabled !== undefined ? bakedEnabled : HARD_CODED_ENABLED
+
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('love_cdn_config')
+      if (saved) {
+        const p = JSON.parse(saved)
+        if (p.url) _cdnUrl = p.url
+        if (p.enabled !== undefined) _cdnEnabled = p.enabled
+      }
+    } catch {}
+  }
+}
+
+export function saveCdnConfig(url: string, enabled: boolean): void {
+  ensureInit()
+  _cdnUrl = url
+  _cdnEnabled = enabled
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem('love_cdn_config', JSON.stringify({ url, enabled }))
+    } catch {}
+  }
+}
+
+export function getCdnConfig(): { url: string; enabled: boolean } {
+  ensureInit()
+  return { url: _cdnUrl, enabled: _cdnEnabled }
+}
 
 export function toCdnUrl(rawUrl: string): string {
+  ensureInit()
   if (!rawUrl) return rawUrl
-
-  if (!CDN_ENABLED || !CDN_URL || !GITHUB_REPO) return rawUrl
+  if (!_cdnEnabled || !_cdnUrl || !GITHUB_REPO) return rawUrl
 
   const [owner, repoName] = GITHUB_REPO.split('/')
-  const prefix = CDN_URL.replace(/\/?$/, '/')
+  const prefix = _cdnUrl.replace(/\/?$/, '/')
 
-  // 相对路径 /data/... → 拼接成完整 CDN URL
   if (rawUrl.startsWith('/data/')) {
     return `${prefix}${owner}/${repoName}/main/public${rawUrl}`
   }
 
-  // raw.githubusercontent.com → 替换成 CDN 域名
   if (rawUrl.startsWith('https://raw.githubusercontent.com/')) {
     return rawUrl.replace('https://raw.githubusercontent.com/', prefix)
   }
