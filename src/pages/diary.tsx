@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useLayoutEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -26,7 +26,6 @@ export default function DiaryPage() {
   const [saving, setSaving] = useState(false)
   const [deleteId, setDeleteId] = useState<number | null>(null)
   const [config, setConfig] = useState<Config>(defaultConfig as Config)
-  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set())
   const [sortAsc, setSortAsc] = useState(false)
 
   useEffect(() => {
@@ -44,6 +43,92 @@ export default function DiaryPage() {
       setLoading(false)
     })
   }, [])
+
+  // 单个日记卡片组件 — 用 ref 检测内容是否溢出，按需显示「展开全文」按钮
+  function DiaryEntryCard({ entry, isFemale, config, i }: {
+    entry: DiaryEntry & { role: 'male' | 'female' }
+    isFemale: boolean
+    config: Config
+    i: number
+  }) {
+    const [expanded, setExpanded] = useState(false)
+    const contentRef = useRef<HTMLDivElement>(null)
+    const [needsClamp, setNeedsClamp] = useState(true)
+
+    useLayoutEffect(() => {
+      const el = contentRef.current
+      if (el) {
+        setNeedsClamp(el.scrollHeight > el.clientHeight)
+      }
+    }, [])
+
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: i * 0.1 }}
+        className={`flex gap-3 ${isFemale ? 'flex-row-reverse' : 'flex-row'}`}
+        layout
+      >
+        <img
+          src={isFemale ? (config.avatarUrlFemale || '') : (config.avatarUrlMale || '')}
+          alt=""
+          className="w-10 h-10 rounded-full object-cover border-2 border-white shadow-md flex-shrink-0"
+        />
+        <div className={`min-w-[280px] max-w-[75%] ${isFemale ? 'items-end' : 'items-start'}`}>
+          <div className={`flex items-center gap-2 mb-1 ${isFemale ? 'justify-end' : 'justify-start'}`}>
+            <span className="text-xs text-love-400">{formatDate(entry.date)}</span>
+            {isFilesLoggedIn() && getFilesRole() === entry.role && (
+              <div className="flex gap-1">
+                <button
+                  onClick={() => handleEditClick(entry)}
+                  className="px-2 py-0.5 text-xs rounded-full tag hover:bg-love-100 transition-colors"
+                >
+                  编辑
+                </button>
+                <button
+                  onClick={() => handleDeleteClick(entry.id)}
+                  className="px-2 py-0.5 text-xs rounded-full"
+                  style={{ background: '#fff0f0', color: '#fa5c7c' }}
+                >
+                  删除
+                </button>
+              </div>
+            )}
+          </div>
+          <div
+            className="card"
+            style={{
+              borderRadius: isFemale ? '1rem 0.25rem 1rem 1rem' : '0.25rem 1rem 1rem 1rem',
+              padding: '0.75rem 1rem',
+              background: isFemale ? '#95ec69' : '#fff',
+            }}
+          >
+            <h2 className="font-bold mb-1" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333', fontSize: '0.95rem' }}>
+              {entry.title}
+            </h2>
+            <div
+              ref={contentRef}
+              className={`leading-relaxed ${expanded ? '' : (needsClamp ? 'line-clamp-3' : '')}`}
+              style={{ fontSize: '0.95rem', color: '#333' }}
+            >
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {entry.content}
+              </ReactMarkdown>
+            </div>
+            {needsClamp && (
+              <button
+                onClick={() => setExpanded(!expanded)}
+                className="text-love-500 text-xs mt-1 hover:underline"
+              >
+                {expanded ? '收起' : '展开全文'}
+              </button>
+            )}
+          </div>
+        </div>
+      </motion.div>
+    )
+  }
 
   const resetEditor = () => {
     setEditing(null)
@@ -194,78 +279,9 @@ export default function DiaryPage() {
           </div>
         ) : (
           <div className="space-y-6">
-            {sorted.map((entry, i) => {
-              const isFemale = entry.role === 'female'
-              return (
-                <motion.div
-                  key={`${entry.role}-${entry.id}`}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.1 }}
-                  className={`flex gap-3 ${isFemale ? 'flex-row-reverse' : 'flex-row'}`}
-                >
-                  <img 
-                    src={isFemale ? (config.avatarUrlFemale || '') : (config.avatarUrlMale || '')} 
-                    alt="" 
-                    className="w-10 h-10 rounded-full object-cover border-2 border-white shadow-md flex-shrink-0"
-                  />
-                  <div className={`min-w-[280px] max-w-[75%] ${isFemale ? 'items-end' : 'items-start'}`}>
-                    <div className={`flex items-center gap-2 mb-1 ${isFemale ? 'justify-end' : 'justify-start'}`}>
-                      <span className="text-xs text-love-400">{formatDate(entry.date)}</span>
-                      {isFilesLoggedIn() && getFilesRole() === entry.role && (
-                        <div className="flex gap-1">
-                          <button
-                            onClick={() => handleEditClick(entry)}
-                            className="px-2 py-0.5 text-xs rounded-full tag hover:bg-love-100 transition-colors"
-                          >
-                            编辑
-                          </button>
-                          <button
-                            onClick={() => handleDeleteClick(entry.id)}
-                            className="px-2 py-0.5 text-xs rounded-full"
-                            style={{ background: '#fff0f0', color: '#fa5c7c' }}
-                          >
-                            删除
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                    <div 
-                      className="card"
-                      style={{ 
-                        borderRadius: isFemale ? '1rem 0.25rem 1rem 1rem' : '0.25rem 1rem 1rem 1rem',
-                        padding: '0.75rem 1rem',
-                        background: isFemale ? '#95ec69' : '#fff',
-                      }}
-                    >
-                      <h2 className="font-bold mb-1" style={{ fontFamily: "'Noto Serif SC', serif", color: '#333', fontSize: '0.95rem' }}>
-                        {entry.title}
-                      </h2>
-                      <div
-                        className={`leading-relaxed ${expandedIds.has(entry.id) ? '' : 'line-clamp-3'}`}
-                        style={{ fontSize: '0.95rem', color: '#333' }}>
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                          {entry.content}
-                        </ReactMarkdown>
-                      </div>
-                      {entry.content.length > 120 && (
-                        <button
-                          onClick={() => setExpandedIds(prev => {
-                            const next = new Set(prev)
-                            if (next.has(entry.id)) next.delete(entry.id)
-                            else next.add(entry.id)
-                            return next
-                          })}
-                          className="text-love-500 text-xs mt-1 hover:underline"
-                        >
-                          {expandedIds.has(entry.id) ? '收起' : '展开全文'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </motion.div>
-              )
-            })}
+            {sorted.map((entry, i) => (
+              <DiaryEntryCard key={`${entry.role}-${entry.id}`} entry={entry} isFemale={entry.role === 'female'} config={config} i={i} />
+            ))}
           </div>
         )}
       </div>
